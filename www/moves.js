@@ -654,5 +654,5 @@ const Moves = (() => {
     });
   }
 
-  return { photoDemo, safeSwap, isPainful, setPainful, demo, thumb, photoId, hasBoth, get, all, search, alts, svgFor, animate, mount, howTo, tempo, isKnown, poseKey, MNAME, EQN, TYPE_DEF, _ARCH: ARCH, _prep: prep };
+  return { _reset: () => { LIB = null; }, photoDemo, safeSwap, isPainful, setPainful, demo, thumb, photoId, hasBoth, get, all, search, alts, svgFor, animate, mount, howTo, tempo, isKnown, poseKey, MNAME, EQN, TYPE_DEF, _ARCH: ARCH, _prep: prep };
 })();

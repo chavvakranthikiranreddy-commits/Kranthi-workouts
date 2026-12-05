@@ -431,16 +431,23 @@ const Coach = (() => {
       const name = t.replace(/^\s*(?:\d+\s*[.)\-:]|[a-z]\)|[-*–])\s*/i, '').replace(/\b(sets?|reps?|rounds?|each( side| leg| arm)?|per side|x)\b/gi, ' ').replace(/[\d:–\-()\[\],.;@#]+/g, ' ').replace(/\s+/g, ' ').trim();
       return { name, ...o, hasNums: Object.keys(o).some(k => ['sets', 'reps', 'time'].includes(k)) };
     }
+    // Exercise name matching: your past corrections first, then exact names, then the closest plain version.
+    // If the plan didn't say "machine", "cable", "smith"… those variants lose to the plain dumbbell/barbell/bodyweight one.
+    const EQW = /\b(machine|cable|smith|lever|band|kettlebell|sled|ez|trap bar|landmine|suspension|bosu|ball)\b/i;
+    const fixes = () => (S.exFix || {});
     const known = n0 => {
       try {
+        const fx = fixes()[String(n0).trim().toLowerCase()]; if (fx) return fx;
         const cands = [n0, n0.replace(/es\b/i, ''), n0.replace(/s\b/i, '')];
         for (const n of cands) if (Moves.isKnown(n)) return Moves.get(n).name;
         const n = n0.toLowerCase(); const first = n.split(' ')[0].replace(/s$/, '');
-        const r = Moves.search(n0, 6).filter(x => x.toLowerCase().includes(first));
+        const r = Moves.search(n0, 20).filter(x => x.toLowerCase().includes(first) || x.toLowerCase().includes(n.split(' ').slice(-1)[0]));
         if (!r.length) return null;
         const words = n.replace(/s\b/g, '').split(' ');
         const score = x => { const xl = x.toLowerCase().replace(/s\b/g, ''); const hit = words.filter(w => xl.includes(w)).length; return hit * 10 - (xl.split(/[\s-]+/).length - words.length) * 3 - (/ - /.test(x) ? 5 : 0) + (xl.startsWith(words[0]) ? 4 : 0); };
-        const best = r.slice().sort((a, b) => score(b) - score(a))[0];
+        const sayEq = EQW.test(n0);
+        const score2 = x => score(x) - (!sayEq && EQW.test(x) ? 12 : 0) + (!sayEq && /\b(dumbbell|barbell)\b/i.test(x) && !/\b(dumbbell|barbell)\b/i.test(n0) ? 1 : 0);
+        const best = r.slice().sort((a, b) => score2(b) - score2(a))[0];
         return words.every(w => best.toLowerCase().includes(w)) ? best : null;
       } catch (e) { return null; }
     };
@@ -466,7 +473,7 @@ const Coach = (() => {
           return;
         }
         if (!cur) start('Scanned workout', null);
-        cur.items.push({ name: k || p.name.replace(/\b\w/g, c => c.toUpperCase()), custom: !k, sets: p.sets, reps: p.reps, time: p.time, rest: p.rest, w: p.w });
+        cur.items.push({ raw: p.name, name: k || p.name.replace(/\b\w/g, c => c.toUpperCase()), custom: !k, sets: p.sets, reps: p.reps, time: p.time, rest: p.rest, w: p.w });
       });
       return out.filter(w => w.items.length || w.rest);
     }
@@ -548,7 +555,7 @@ const Coach = (() => {
         pg.innerHTML = `<p class="sub" style="margin:0 2px 12px">Found ${ws.length} workout${ws.length > 1 ? 's' : ''} and ${ws.reduce((a, w) => a + w.items.length, 0)} exercises. Tap ✕ to drop a wrong line. You can change anything later in the workout.</p>
           ${train.length > 1 && train.some(w => w.auto) ? `<p class="hint" style="margin:0 2px 10px">This is a ${train.length}-day program. Pick the weekday for each workout below.</p>` : ''}
           ${ws.map((w, wi) => `<div class="sect"><input class="field psname" data-wn="${wi}" value="${esc(w.name)}" aria-label="Workout name"></div>${dayPick(w, wi)}
-            <div class="block">${w.rest ? '<p class="hint" style="padding:12px">Rest day</p>' : w.items.map((it, ii) => `<div class="psrow"><span class="wkt"><b>${esc(it.name)}${it.custom ? ' <small class="pill">new</small>' : ''}</b><span>${esc(amt(it))}</span></span><button class="round-btn" data-x="${wi}:${ii}" aria-label="Remove ${esc(it.name)}">${ic('close')}</button></div>`).join('')}</div>`).join('')}
+            <div class="block">${w.rest ? '<p class="hint" style="padding:12px">Rest day</p>' : w.items.map((it, ii) => `<div class="psrow"><button class="wkt psname2" data-chg="${wi}:${ii}" aria-label="Change ${esc(it.name)}"><b>${esc(it.name)}${it.custom ? ' <small class="pill">new</small>' : ''}</b><span>${esc(amt(it))}${it.raw && it.raw.toLowerCase() !== it.name.toLowerCase() ? ` · read as "${esc(it.raw)}" · tap to change` : ''}</span></button><button class="round-btn" data-x="${wi}:${ii}" aria-label="Remove ${esc(it.name)}">${ic('close')}</button></div>`).join('')}</div>`).join('')}
           ${days ? `<label class="psweek"><input type="checkbox" id="psday" checked> Also put these on my Week plan (${days} day${days > 1 ? 's' : ''})</label>` : ''}
           <div class="btns" style="margin-top:14px"><button class="btn primary" data-a="save">${ic('check')}Save ${ws.filter(w => w.items.length).length} workout${ws.filter(w => w.items.length).length > 1 ? 's' : ''}</button></div>`;
       };
@@ -558,6 +565,13 @@ const Coach = (() => {
       scr.addEventListener('input', e => { const n = e.target.closest('[data-wn]'); if (n) ws[+n.dataset.wn].name = n.value; });
       scr.addEventListener('click', e => {
         if (e.target.closest('[data-a="close"]')) return close();
+        const chg = e.target.closest('[data-chg]'); if (chg) {
+          const [a, b] = chg.dataset.chg.split(':').map(Number); const it = ws[a].items[b]; const q = it.raw || it.name;
+          const opts = [...new Set([...Moves.search(q, 12), ...Moves.search(q.split(' ').slice(-1)[0], 12)])].filter(x => x !== it.name).slice(0, 8);
+          const sh = sheet(`<h2>Did you mean…</h2><p class="sub">The plan said "${esc(q)}". Your choice is remembered next time.</p><div class="block" style="padding:0">${opts.map(o => `<button class="srow" data-o="${esc(o)}"><span class="wkt"><b>${esc(o)}</b></span></button>`).join('') || '<p class="hint" style="padding:12px">No close matches.</p>'}<button class="srow" data-o="__keep"><span class="wkt"><b>Keep "${esc(q)}" as my own exercise</b></span></button></div>`);
+          sh.el.addEventListener('click', ev => { const o = ev.target.closest('[data-o]'); if (!o) return; const v = o.dataset.o === '__keep' ? q.replace(/\b\w/g, c => c.toUpperCase()) : o.dataset.o; it.name = v; it.custom = o.dataset.o === '__keep'; S.exFix = Object.assign({}, S.exFix, { [q.trim().toLowerCase()]: v }); saveSettings(); sh.close(); paint(); });
+          return;
+        }
         const pd = e.target.closest('[data-pd]'); if (pd) { const [a, d] = pd.dataset.pd.split(':').map(Number); const other = ws.find((w, i) => i !== a && w.day === d); if (other) other.day = ws[a].day; ws[a].day = d; paint(); return; }
         const x = e.target.closest('[data-x]'); if (x) { const [a, b] = x.dataset.x.split(':').map(Number); ws[a].items.splice(b, 1); if (!ws[a].items.length && !ws[a].rest) ws.splice(a, 1); if (!ws.length) return close(); paint(); return; }
         if (e.target.closest('[data-a="save"]')) {
@@ -896,7 +910,7 @@ const Coach = (() => {
   }
 
   return {
-    scanPlan: () => PlanScan.open(), _parsePlan: l => PlanScan.parse(l),
+    scanPlan: () => (window.exdbReady || Promise.resolve()).then(() => PlanScan.open()), _parsePlan: l => PlanScan.parse(l),
     byId: findW, listHtml, handleList, openDetail, openBuilder, play, importSheet, templates: tpls, decode, encode, get mine() { return mine; },
     set mine(v) { mine = Array.isArray(v) ? v : []; saveMine(); }, buildSteps, _suggest: suggest, history, hasHistory, pendingSession, offerResume,
   };

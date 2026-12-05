@@ -211,3 +211,12 @@ Tested: all regression suites; every tab at 375 px and 1280 px in light and dark
 
 ## 7.6.1
 - Big step days count as a workout: walk 10,000+ steps (you choose the number) and the day keeps your streak. Shown on the calendar too.
+
+## 7.7
+- One "Add from bank" screen (Scan & pay, bank SMS, payment screenshot, statement PDF). App lock and Money lock explained together in Settings.
+- Fitness Today starts with 4 cards; "Add or remove cards" for the rest.
+- Settings → Notifications: switch each kind on/off, plus quiet hours (automatic reminders wait; your own reminders and alarms still ring).
+- Smarter exercise matching ("Shoulder press" → Dumbbell Shoulder Press), "Did you mean…" on scanned plans, remembers your corrections.
+- Backup reminder after 7 days on the Home screen.
+- Faster start: exercise library and map load after the first screen.
+- Polish: line icons for money categories, darker faint text, 44–48 px tap targets, Android ripple, Undo after deleting expenses, notes, tasks and reminders, neutral #121318 dark theme.

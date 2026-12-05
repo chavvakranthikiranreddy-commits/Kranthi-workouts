@@ -123,6 +123,58 @@ if (isNative) {
   }
 }
 
+/* ---------- 7.7: Android ripple on every button, row and card you can tap ---------- */
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('button, .set-row, .srow, [role=button]');
+  if (!b || b.disabled || b.closest('.dock, .ring-wrap, .run-btns')) return;
+  const cs = getComputedStyle(b); if (cs.position === 'static') b.style.position = 'relative';
+  if (cs.overflow !== 'hidden') b.style.overflow = 'hidden';
+  const r = b.getBoundingClientRect(); const d = Math.max(r.width, r.height) * 2.2;
+  const sp = document.createElement('span'); sp.className = 'rpl';
+  sp.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.appendChild(sp); setTimeout(() => sp.remove(), 500);
+}, { passive: true });
+
+/* ---------- 7.7: one place for notifications + quiet hours ----------
+   Every notification Vyora schedules passes through here. Types switched off in Settings → Notifications are
+   dropped, and automatic ones that fall inside quiet hours move to the end of quiet hours. Your own reminders,
+   alarms, tasks, medicines and the rest-over alert are never moved. */
+const NF_TYPES = [
+  ['workout', 'Workout reminders', 'Planned-workout nudges'], ['rest', 'Rest timer', 'Countdown in the shade and rest-over alert'],
+  ['money', 'Money', 'Bills, salary day, budget, lend and borrow'], ['health', 'Water and health', 'Drink-water and health check-ins'],
+  ['review', 'Night review', '21:30 mood and day check-in'], ['sleep', 'Bedtime', 'Wind-down before bed'],
+];
+function nfType(id) {
+  if (id >= 500 && id <= 506) return 'workout';
+  if (id === 93010 || id === 93011) return 'rest';
+  if ((id >= 600 && id <= 702) || (id >= 760 && id <= 789)) return 'money';
+  if (id === 710 || (id >= 90000 && id < 91000)) return 'health';
+  if (id >= 91000 && id < 92000) return 'sleep';
+  if (id === 92000) return 'review';
+  return 'personal';
+}
+const QUIET_SHIFT = new Set(['workout', 'money', 'health', 'review']);
+const hm2m = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+function inQuiet(mins) { const a = hm2m(S.quietFrom || '22:00'), b = hm2m(S.quietTo || '07:00'); return a <= b ? mins >= a && mins < b : mins >= a || mins < b; }
+function shapeNotif(n) {
+  const t = nfType(n.id); const on = S.nf || {};
+  if (t !== 'personal' && on[t] === false) return null;
+  if (!S.quietOn || !QUIET_SHIFT.has(t) || !n.schedule) return n;
+  const sc = n.schedule; const [eh, em] = (S.quietTo || '07:00').split(':').map(Number);
+  if (sc.at) { const d = new Date(sc.at); if (inQuiet(d.getHours() * 60 + d.getMinutes())) { const x = new Date(d); x.setHours(eh, em, 0, 0); if (x <= d) x.setDate(x.getDate() + 1); return Object.assign({}, n, { schedule: Object.assign({}, sc, { at: x }) }); } }
+  else if (sc.on && sc.on.hour != null && inQuiet(sc.on.hour * 60 + (sc.on.minute || 0))) return Object.assign({}, n, { schedule: Object.assign({}, sc, { on: Object.assign({}, sc.on, { hour: eh, minute: em }) }) });
+  return n;
+}
+if (P.LocalNotifications && P.LocalNotifications.schedule) {
+  const raw = P.LocalNotifications.schedule.bind(P.LocalNotifications);
+  P.LocalNotifications.schedule = opts => { const list = ((opts && opts.notifications) || []).map(shapeNotif).filter(Boolean); return list.length ? raw(Object.assign({}, opts, { notifications: list })) : Promise.resolve({ notifications: [] }); };
+}
+function rescheduleAll() {
+  try { scheduleReminders(true); } catch (e) { /* ignore */ }
+  try { Life.reschedule && Life.reschedule(); } catch (e) { /* ignore */ }
+  try { Money.rescheduleBills && Money.rescheduleBills(); } catch (e) { /* ignore */ }
+}
+
 /* ---------- storage ---------- */
 const DB = {
   get(k, d) { try { const v = localStorage.getItem('kw_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -157,7 +209,7 @@ if (!S.v55) { S.v55 = 1; S.theme = 'light'; if (String(S.accent).toUpperCase() =
 // 7.0 Prism Flow: one cobalt colour for actions everywhere (sections are told apart by the dock and headings).
 const PRISM = '#3F51D9';
 // One source for the version: the installed APK reports its own (e.g. 7.0.23); the web preview uses this.
-const APP_VERSION = '7.6';
+const APP_VERSION = '7.7';
 let appBuild = null;
 const SECTION_COLORS = {}, SECTION_INK = {}, SECTION_TEXT = {};
 const curAccent = () => S.accent || PRISM;
@@ -1207,6 +1259,7 @@ function viewHome() {
             : ring('habits', 'habits', hab.total ? `${hab.done}/${hab.total}` : '0', hab.total ? 'habits done' : 'habits · add', hab.total ? hab.done / hab.total : 0)); })()}
     </div>
     ${getStartedHtml()}
+    ${(() => { const ds = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null; const need = (log.length >= 5 || Life.rawData.notes.length >= 5) && (ds === null || ds >= 7); return need ? `<button class="nudge" data-a="backup">${ic('upload')}<span><b>Back up your data.</b> ${ds === null ? "You haven't made a backup yet." : `Last backup was ${ds} days ago.`} Takes 5 seconds.</span></button>` : ''; })()}
     ${Life.nightReviewHtml ? Life.nightReviewHtml() : ''}
     <div class="sect"><span>Next up</span><button class="linkbtn" data-a="addrem">+ Reminder</button></div>
     <div class="block agenda">${agenda || '<div class="empty" style="padding:16px"><b>Nothing scheduled</b>Reminders, tasks, medicines and bills for today show up here.</div>'}</div>
@@ -1236,6 +1289,7 @@ function viewHome() {
       case 'protein': return Health.handle({ dataset: { h: 'nut' } });
       case 'gs': return getStartedDo(b.dataset.k);
       case 'gshide': S.gsHide = true; saveSettings(); return rerenderKeepScroll();
+      case 'backup': return exportBackup();
       case 'addrem': return Life.openAdd ? Life.openAdd('reminder') : Life.quickAdd();
       case 'money': return Money.openMoney('home');
       case 'fitover': return setMode('muscle');
@@ -1312,7 +1366,8 @@ const Route = (() => {
         <div class="btns two"><button class="btn ghost" data-a="discard">Discard</button><button class="btn primary" data-a="stop">${ic('check')}Finish</button></div></div></section>`);
     layer.appendChild(scr);
     let map = null, line = null, dot = null, follow = true;
-    setTimeout(() => {
+    setTimeout(async () => {
+      await loadLeaflet(); if (!scr) return;
       map = mkMap($('#rmapbox', scr));
       if (map) {
         $('#rmap', scr).style.display = 'none';
@@ -1376,8 +1431,9 @@ const Route = (() => {
     const close = () => { unback(); if (map) { try { map.remove(); } catch (e) { /* ignore */ } } r.remove(); };
     const unback = pushBack(close);
     r.addEventListener('click', e => { if (e.target.closest('[data-a="close"]')) close(); });
-    setTimeout(() => {
+    setTimeout(async () => {
       if (!x.route || x.route.length < 2) return;
+      await loadLeaflet(); if (!r.isConnected) return;
       map = mkMap($('#rcmap', r)); if (!map) return;
       const LL = Lf(); r.querySelector('#rcmap .rfallback').style.display = 'none';
       const ll = x.route.map(p => [p[0], p[1]]);
@@ -1790,6 +1846,8 @@ const TODAY_CARDS = [
   ['plan', "Today's plan"], ['adherence', 'This week: sessions & sets'], ['ready', 'Sleep & readiness'], ['strength', 'Strength progress'], ['checkin', 'Daily check-in'], ['money', 'Money left (also on the Money side)'],
   ['fuel', 'Protein & water buttons'], ['program', 'My program'], ['steps', 'Steps details'], ['quick', 'Quick start'], ['quote', 'Quote of the day'], ['last', 'Last workout'],
 ];
+// 7.7: first time only, show 4 cards on Today; the rest are one tap away in "Customise Today".
+if (!S.todayV77) { if (!Array.isArray(S.todayOrder)) S.todayHidden = TODAY_CARDS.map(c => c[0]).filter(id => !['plan', 'checkin', 'steps', 'last'].includes(id)); S.todayV77 = true; try { saveSettings(); } catch (e) { /* settings not ready */ } }
 function todayOrder() {
   const saved = Array.isArray(S.todayOrder) ? S.todayOrder.filter(id => TODAY_CARDS.some(c => c[0] === id)) : [];
   return [...saved, ...TODAY_CARDS.map(c => c[0]).filter(id => !saved.includes(id))];
@@ -1876,7 +1934,7 @@ function viewToday() {
   const draft = DB.get('gymdraft', null);
   const last = log.slice().sort((a, b) => b.at - a.at)[0];
   const daysSinceBackup = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
-  const needBackup = (log.length >= 5 || Life.rawData.notes.length >= 5) && (daysSinceBackup === null || daysSinceBackup >= 14);
+  const needBackup = (log.length >= 5 || Life.rawData.notes.length >= 5) && (daysSinceBackup === null || daysSinceBackup >= 7);
   const nu = nextUp(st, day, draft);
   let planHtml;
   if (!hasPlan()) {
@@ -1938,7 +1996,7 @@ function viewToday() {
     ${draft && nu.act !== 'resume' ? `<button class="nudge" data-a="resume" style="border-color:var(--accent-line)">${ic('dumbbell')}<span><b>Gym workout in progress.</b> ${esc(draft.title || 'Gym workout')} · ${draft.exercises.length} exercises. Tap to continue.</span></button>` : ''}
     ${cards}
     ${needBackup ? `<button class="nudge" data-a="backup">${ic('upload')}<span><b>Back up your data.</b> ${daysSinceBackup === null ? 'You haven\'t made a backup yet.' : `Last backup was ${daysSinceBackup} days ago.`} Takes 5 seconds.</span></button>` : ''}
-    <button class="tcustom" data-a="customise">${ic('sliders')}Customise this screen</button>
+    <button class="tcustom" data-a="customise">${ic('sliders')}Add or remove cards</button>
   </div>`;
   view.querySelector('.page').addEventListener('click', e => {
     const hh = e.target.closest('[data-h]'); if (hh) return Health.handle(hh);
@@ -3430,6 +3488,12 @@ function viewSettings() {
       <div class="set-row"><span class="st"><div class="t">Show only what you use</div><div class="s">Switch off a whole section. Nothing is deleted, and it comes back when you switch it on.</div></span></div>
       ${[['mod_muscle', 'Fitness', 'Workouts, timers, steps, health'], ['mod_money', 'Money', 'Budget, expenses, bills, Scan & pay'], ['mod_life', 'Life', 'Notes, tasks, reminders, journal']].map(([k, t, sub]) => `<button class="set-row" data-mod="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${S[k] !== false ? 'on' : ''}"></span></button>`).join('')}
     </div>
+    <div class="sect">Notifications</div>
+    <div class="block">
+      ${NF_TYPES.map(([k, t, sub]) => `<button class="set-row" data-nf="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${(S.nf || {})[k] !== false ? 'on' : ''}"></span></button>`).join('')}
+      <button class="set-row" data-nf="quiet"><span class="st"><div class="t">Quiet hours</div><div class="s">Automatic reminders wait until quiet hours end. Your own reminders, alarms and medicines still ring.</div></span><span class="toggle ${S.quietOn ? 'on' : ''}"></span></button>
+      ${S.quietOn ? `<div class="set-row qhrow"><label class="qh"><span>From</span><input type="time" id="qfrom" value="${S.quietFrom || '22:00'}"></label><label class="qh"><span>To</span><input type="time" id="qto" value="${S.quietTo || '07:00'}"></label></div>` : ''}
+    </div>
     <div class="sect">Training safety</div>
     <div class="block">
       ${row('suggest', 'Weight suggestions', 'Goes up by 2.5 kg (or 2 reps) after you hit every set twice in a row. Turn off to only see your last numbers.')}
@@ -3447,7 +3511,9 @@ function viewSettings() {
     <div class="sect">Privacy</div>
     <div class="block">
       ${row('notifDetails', 'Show details in private reminders', 'Off: medicine, bill and document reminders just say "Medicine reminder" or "A bill is due". On: they show the name and amount (still hidden on the lock screen).')}
+      <div class="set-row" style="padding-bottom:4px"><span class="st"><div class="t">Locks</div><div class="s">App lock protects all of Vyora. Money lock adds a second lock (and encryption) on Money only. Use one or both.</div></span></div>
       <button class="set-row" data-a="applock"><span class="st"><div class="t">App lock</div><div class="s">Ask for fingerprint or phone screen lock every time Vyora opens. Locks again ${(S.lockAfter ?? 60) === 0 ? 'as soon as you leave' : (S.lockAfter ?? 60) === 300 ? '5 min after you leave' : '1 min after you leave'}.</div></span><span class="toggle ${S.appLock ? 'on' : ''}"></span></button>
+      <button class="set-row" data-a="mlock"><span class="st"><div class="t">Money lock</div><div class="s">PIN or fingerprint for Money, with your money data encrypted. Set it in Money settings.</div></span>${ic('chevR', 'chev')}</button>
       <button class="set-row" data-a="locperm"><span class="st"><div class="t">Location</div><div class="s" id="locst">Weather for where you are, place reminders, where expenses were made, and walk/run routes. Only used on this phone.</div></span>${ic('chevR', 'chev')}</button>
       ${row('artPhotos', 'Photos on quote cards', 'Free photos from Unsplash, downloaded when you are online and kept for offline. Off: the animated figure shows instead and nothing is downloaded.')}
       <button class="set-row" data-a="features"><span class="st"><div class="t">Phone features check</div><div class="s">See which features work on this phone, with fixes</div></span>${ic('chevR', 'chev')}</button>
@@ -3540,6 +3606,7 @@ function viewSettings() {
       case 'swgoal': return pickStepWorkoutGoal();
       case 'locperm': return askLocationOnce(true);
       case 'applock': return AppGate.toggle();
+      case 'mlock': return modOn('money') ? Money.openMoney('settings') : toast('Turn Money on in Modules first');
       case 'autobk': if (S.autoBackup) { S.autoBackup = false; saveSettings(); toast('Automatic backup is off'); return rerenderKeepScroll(); } await autoBackupSetup(); return rerenderKeepScroll();
       case 'autobkshare': return shareAutoBackup();
       case 'steplive': { const on = !STP.live; try { if (P.Steps.setLive) { const r = await P.Steps.setLive({ on }); STP.live = r.live !== false; } } catch (e) { /* ignore */ } toast(STP.live ? 'Always-on counting is on' : 'Always-on counting is off. Steps are saved every 15 minutes.'); return rerenderKeepScroll(); }
@@ -3584,6 +3651,18 @@ async function getStartedDo(k) {
   if (k === 'habit') return Life.openTasks ? Life.openTasks('habits') : go('l-tasks');
 }
 
+document.addEventListener('click', e => {
+  const nf = e.target.closest && e.target.closest('[data-nf]'); if (!nf) return;
+  const k = nf.dataset.nf; tap();
+  if (k === 'quiet') { S.quietOn = !S.quietOn; toast(S.quietOn ? `Quiet ${S.quietFrom || '22:00'}–${S.quietTo || '07:00'}` : 'Quiet hours off'); }
+  else { S.nf = Object.assign({}, S.nf); S.nf[k] = S.nf[k] === false; toast(S.nf[k] ? 'Notifications on' : 'Notifications off'); }
+  saveSettings(); rescheduleAll(); rerenderKeepScroll();
+});
+document.addEventListener('change', e => {
+  if (!e.target || (e.target.id !== 'qfrom' && e.target.id !== 'qto')) return;
+  if (e.target.id === 'qfrom') S.quietFrom = e.target.value || '22:00'; else S.quietTo = e.target.value || '07:00';
+  saveSettings(); rescheduleAll(); toast(`Quiet ${S.quietFrom || '22:00'}–${S.quietTo || '07:00'}`);
+});
 document.addEventListener('click', e => {
   const pr = e.target.closest && e.target.closest('[data-prog]');
   if (pr) { S.progRule = pr.dataset.prog; saveSettings(); tap(); return rerenderKeepScroll(); }
@@ -3672,7 +3751,24 @@ const AppGate = {
 /* ---------- boot ---------- */
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Awake.want) Awake.on(); });
 // program.js loads after this file, so draw the first screen once every script has run.
+// 7.7: big, rarely-needed files load after the first screen is drawn, so the app opens faster.
+function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => res(); sc.onerror = rej; document.head.appendChild(sc); }); }
+window.exdbReady = new Promise(res => { window._exdbDone = res; });
+function loadExdb() {
+  if (typeof EXDB !== 'undefined') return window._exdbDone();
+  loadScript('exdb.js').then(() => { Moves._reset(); window._exdbDone(); if (/^(today|timers|calendar|progress|home)$/.test(currentTab) || $('#layer > .screen')) rerenderKeepScroll(); }).catch(() => window._exdbDone());
+}
+let leafP = null;
+function loadLeaflet() {
+  if (window.Leaf) return Promise.resolve(window.Leaf);
+  if (!leafP) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/leaflet/leaflet.css'; document.head.appendChild(l);
+    leafP = loadScript('vendor/leaflet/leaflet.js').then(() => { window.Leaf = window.L ? window.L.noConflict() : null; return window.Leaf; }).catch(() => null);
+  }
+  return leafP;
+}
 window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(loadExdb, 60);
   const start = S.landing && S.landing !== 'last' ? S.landing : (S.mode || 'home');
   const wantMoney = start === 'money';
   S.mode = start === 'life' ? 'life' : start === 'muscle' ? 'muscle' : 'home';

@@ -243,7 +243,7 @@ const Life = (() => {
         { icon: 'list', label: n.type === 'list' ? 'Turn into a text note' : 'Turn into a checklist', run: () => { read(); if (n.type === 'list') { n.body = n.items.map(i => (i.d ? '✓ ' : '• ') + i.t).join('\n'); n.type = 'text'; } else { n.items = n.body.split('\n').map(x => x.replace(/^[•\-✓*]\s*/, '').trim()).filter(Boolean).map(t => ({ t, d: false })); n.type = 'list'; } $('h1', scr).textContent = n.type === 'list' ? 'Checklist' : 'Note'; paint(); } },
         { icon: 'share', label: 'Share', run: async () => { read(); const text = (n.title ? n.title + '\n' : '') + (n.type === 'list' ? n.items.map(i => (i.d ? '✓ ' : '• ') + i.t).join('\n') : n.body); try { if (P.Share) await P.Share.share({ text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied'); } } catch (err) { /* cancelled */ } } },
         { icon: 'copy', label: 'Duplicate', run: () => { read(); const c = clone(n); c.id = uid(); c.title = (n.title || 'Note') + ' copy'; c.remind = null; L.notes.unshift(c); save(); toast('Duplicated'); } },
-        { icon: 'trash', label: 'Delete', danger: true, run: async () => { if (await confirmBox(`Delete ${n.type === 'list' ? 'checklist' : 'note'} "${(n.title || (n.type === 'list' ? (n.items[0] || {}).t : n.body) || 'Untitled').slice(0, 40)}"?`, '', [{ label: n.type === 'list' ? 'Delete checklist' : 'Delete note', cls: 'danger', value: 1 }, { label: 'Cancel', cls: 'ghost', value: 0 }])) { L.notes = L.notes.filter(x => x.id !== n.id); L.reminders = L.reminders.filter(r => r.note_id !== n.id); save(); reschedule(); unback(); scr.remove(); refresh(); } } },
+        { icon: 'trash', label: 'Delete', danger: true, run: () => { const snapN = L.notes.slice(), snapR = L.reminders.slice(); L.notes = L.notes.filter(x => x.id !== n.id); L.reminders = L.reminders.filter(r => r.note_id !== n.id); save(); reschedule(); unback(); scr.remove(); refresh(); toast(`${n.type === 'list' ? 'Checklist' : 'Note'} deleted`, { undo: () => { L.notes = snapN; L.reminders = snapR; save(); reschedule(); refresh(); toast('Restored'); } }); } },
       ]);
     });
   }
@@ -593,7 +593,12 @@ const Life = (() => {
     h.addEventListener('keydown', key); h.addEventListener('blur', blur);
   }
   // Named confirmation before deleting anything in Life.
-  const sure = (kind, name, msg = '') => confirmBox(`Delete ${kind} "${String(name || 'Untitled').slice(0, 40)}"?`, msg, [{ label: `Delete ${kind}`, cls: 'danger', value: 1 }, { label: 'Cancel', cls: 'ghost', value: 0 }]);
+  // Delete right away and offer Undo for a few seconds (instead of an "are you sure" box).
+  const sure = (kind, name) => {
+    const snap = JSON.stringify({ tasks: L.tasks, reminders: L.reminders, habits: L.habits, lists: L.lists, events: L.events, alarms: L.alarms, meds: L.meds, dates: L.dates, places: L.places });
+    setTimeout(() => toast(`${kind[0].toUpperCase() + kind.slice(1)} deleted: ${String(name || 'Untitled').slice(0, 30)}`, { undo: () => { Object.assign(L, JSON.parse(snap)); save(); reschedule(); refresh(); toast('Restored'); } }), 60);
+    return Promise.resolve(true);
+  };
   function synthMelody(name, rate) {
     const [bpm, ins, score, build] = MELODIES[name], I = INSTR[ins], beat = 60 / bpm;
     const notes = []; let t = 0.05;

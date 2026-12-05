@@ -17,15 +17,15 @@
 }
 :root, :root[data-theme="light"] {
   --bg: #F4F6FC; --surface: #FFFFFF; --surface-2: #ECEFFC; --surface-3: #DCE2F0; --line: #DCE2F0; --card-line: #E4E8F4;
-  --text: #182345; --muted: #52607A; --faint: #7D89A3; --nav: #FFFFFF;
+  --text: #182345; --muted: #4D5A74; --faint: #5F6B85; --nav: #FFFFFF;
   --violet: #8E79D6; --violet-soft: #EDE8FA;
   --ok-ink: #16674B; --ok-bg: #E2F4EA; --warn-ink: #795000; --warn-bg: #FFF2D0; --danger: #B3263E; --danger-bg: #FDE8EE;
   --shadow: 0 1px 2px rgba(24, 35, 69, .04), 0 4px 16px rgba(24, 35, 69, .06);
   --chart-grid: rgba(24, 35, 69, .08);
 }
 :root[data-theme="dark"] {
-  --bg: #101526; --surface: #192139; --surface-2: #222D48; --surface-3: #2C3858; --line: #35405C; --card-line: #2B3654;
-  --text: #F3F5FE; --muted: #B8C2DA; --faint: #8893AE; --nav: #192139;
+  --bg: #121318; --surface: #1C1D24; --surface-2: #25262F; --surface-3: #2F3039; --line: #383A45; --card-line: #2C2D36;
+  --text: #F2F3F7; --muted: #BCC0CC; --faint: #9A9FAD; --nav: #1C1D24;
   --violet: #C2B3F0; --violet-soft: #2C2A4E;
   --ok-ink: #8FE0B9; --ok-bg: #173A2F; --warn-ink: #FFD98A; --warn-bg: #3D3214; --danger: #FF9DB0; --danger-bg: #43202B;
   --shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
@@ -504,3 +504,34 @@ figure.art2.small .arthint { color: var(--muted); }
 .bkrow svg { width: 20px; height: 20px; color: var(--accent-text, var(--accent)); }
 .exrow .exthumb.yph, .yr-figs .exthumb.yph { width: 56px; height: 45px; aspect-ratio: auto; flex: none; border-radius: 10px; }
 .exthumb.yph.big { width: 100%; height: 100%; aspect-ratio: auto; }
+.qhrow { display: flex; gap: 12px; }
+.qh { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.qh input { min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: 0 12px; font: inherit; font-size: 16px; }
+.hub { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.hub button { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; text-align: left; padding: 14px; border-radius: 16px; background: var(--surface-2); color: var(--text); min-height: 64px; }
+.hub button span { grid-row: 1 / 3; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft, rgba(63,81,217,.12)); color: var(--accent-text, var(--accent)); }
+.hub button span svg { width: 22px; height: 22px; }
+.hub button b { font-size: 15px; }
+.hub button small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.psname2 { flex: 1; text-align: left; min-height: 48px; color: var(--text); background: none; display: flex; flex-direction: column; justify-content: center; }
+
+/* ===== 7.7 polish ===== */
+/* Category line icons */
+.cico { width: 20px; height: 20px; display: block; }
+.txi .cico, .ce .cico { width: 20px; height: 20px; }
+.catchip > span .cico { width: 18px; height: 18px; }
+.catchip > span, .ce, .txi { display: inline-flex; align-items: center; justify-content: center; }
+.bcat .cico { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-right: 4px; }
+.cemo { line-height: 1; }
+/* Bigger tap targets (48 px) for small links and rows */
+.linkbtn { min-height: 44px; display: inline-flex; align-items: center; }
+.gsrow { min-height: 48px; }
+.gshead .linkbtn { padding: 0 8px; }
+.nudge { min-height: 48px; }
+/* Android-style ripple on tap */
+.rpl { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; opacity: .14; transform: scale(0); animation: rpl .45s ease-out forwards; }
+@keyframes rpl { to { transform: scale(1); opacity: 0; } }
+:root.rm .rpl { display: none; }
+@media (prefers-reduced-motion: reduce) { .rpl { display: none; } }
+.fuel .ph button, .checkin .ph button { min-height: 44px; padding: 0 6px; margin: -14px -6px; }
+.fnote { min-height: 44px; }
