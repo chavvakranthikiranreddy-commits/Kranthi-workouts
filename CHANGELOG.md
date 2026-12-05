@@ -208,3 +208,6 @@ Tested: all regression suites; every tab at 375 px and 1280 px in light and dark
 - Rest timer in the notification shade, rest-over alert with the screen off, optional screen flash.
 - Progression rules: Steady, Double, Triple, plus automatic deload after 3 stalled sessions.
 - Modules: switch Fitness, Money or Life off in Settings.
+
+## 7.6.1
+- Big step days count as a workout: walk 10,000+ steps (you choose the number) and the day keeps your streak. Shown on the calendar too.

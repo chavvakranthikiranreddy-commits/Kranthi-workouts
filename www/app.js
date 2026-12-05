@@ -133,7 +133,7 @@ const DB = {
 };
 const DEFAULTS = {
   beeps: true, voice: true, countdown: true, voiceCount: false, halfway: true, vibrate: true, flash: true, keepAwake: true,
-  background: true, suggest: true, artPhotos: true, streakFreeze: true, restTips: true, restNotify: true, restFlash: false, progRule: 'steady', nightReview: true, weekStart: 1, notifAsked: false, stepGoal: 8000, height: null, sound: 'classic', duck: true, theme: 'light', accent: '#0891B2', unit: 'kg', lastBackup: 0,
+  background: true, suggest: true, artPhotos: true, streakFreeze: true, restTips: true, restNotify: true, restFlash: false, stepWorkout: true, stepWorkoutGoal: 10000, progRule: 'steady', nightReview: true, weekStart: 1, notifAsked: false, stepGoal: 8000, height: null, sound: 'classic', duck: true, theme: 'light', accent: '#0891B2', unit: 'kg', lastBackup: 0,
 };
 const S = Object.assign({}, DEFAULTS, DB.get('settings', {}));
 const saveSettings = () => DB.set('settings', S);
@@ -570,6 +570,8 @@ function mergeSteps(r) {
   STP.updated = r.lastAt || (r.fresh ? Date.now() : STP.updated);
   DB.set('steps', STP.days);
   if (before < S.stepGoal && STP.today >= S.stepGoal && before > 0) toast(`🎉 Step goal reached: ${fmtN(STP.today)} steps`);
+  const swg = S.stepWorkoutGoal || 10000;
+  if (S.stepWorkout !== false && before > 0 && before < swg && STP.today >= swg) { toast(`${fmtN(STP.today)} steps: counts as today's workout. Streak safe 🔥`); try { pushWidget(true); } catch (e) { /* ignore */ } }
   paintStepsCard();
 }
 async function enableSteps() {
@@ -615,6 +617,21 @@ function askHeight() {
       }
       done = true; s.close(); res();
     });
+  });
+}
+function pickStepWorkoutGoal() {
+  const s = sheet(`<h2>Steps that count as a workout</h2><p class="sub">On days you walk this much, the day counts as a workout and your streak continues. Your daily goal stays ${fmtN(S.stepGoal)}.</p>
+    <div class="picker"><button class="pbtn" style="width:64px;height:64px" data-a="-" aria-label="Less">${ic('chevD')}</button><input class="pnum" id="swg" inputmode="numeric" style="width:170px;font-size:52px" value="${S.stepWorkoutGoal || 10000}" aria-label="Steps"><button class="pbtn" style="width:64px;height:64px" data-a="+" aria-label="More">${ic('chevU')}</button></div>
+    <div class="presets">${[8000, 10000, 12000, 15000, 20000].map(g => `<button class="chip small" data-g="${g}">${fmtN(g)}</button>`).join('')}</div>
+    <div class="btns two"><button class="btn" data-a="c">Cancel</button><button class="btn primary" data-a="ok">Save</button></div>`);
+  const inp = $('#swg', s.el);
+  s.el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.g) { inp.value = b.dataset.g; return; }
+    const v = clamp(parseInt(inp.value, 10) || 10000, 2000, 60000);
+    if (b.dataset.a === '+' || b.dataset.a === '-') { inp.value = clamp(v + (b.dataset.a === '+' ? 1000 : -1000), 2000, 60000); return; }
+    if (b.dataset.a === 'c') return s.close();
+    if (b.dataset.a === 'ok') { S.stepWorkoutGoal = v; saveSettings(); s.close(); rerenderKeepScroll(); toast(`${fmtN(v)} steps will count as a workout`); }
   });
 }
 function pickStepGoal() {
@@ -1728,8 +1745,12 @@ function timerCard(t, { menuBtn = true } = {}) {
 const findTimer = id => timers.find(t => t.id === id) || allTemplates().find(t => t.id === id);
 
 /* ---------- Today ---------- */
+// Walking more than the step-workout target (e.g. 10,000) counts that day as a workout, so the streak continues.
+const isStepWorkout = k => S.stepWorkout !== false && stepsOn(k) >= (S.stepWorkoutGoal || 10000);
+const stepWorkoutDays = () => S.stepWorkout === false ? [] : Object.entries(STP.days).filter(([, v]) => v >= (S.stepWorkoutGoal || 10000)).map(([k]) => k);
 function computeStats() {
-  const days = new Set(log.map(x => x.date));
+  const stepDays = stepWorkoutDays();
+  const days = new Set([...log.map(x => x.date), ...stepDays]);
   const today = today0();
   let cur = 0; let d = new Date(today);
   if (!days.has(dkey(d))) d = addDays(d, -1);
@@ -1752,7 +1773,7 @@ function computeStats() {
   const mo = inRange(mStart, mEnd);
   const sum = a => a.reduce((s, x) => s + (x.dur || 0), 0);
   const bars = []; for (let i = 0; i < 7; i++) { const dt = addDays(weekStart, i); const k = dkey(dt); bars.push({ k, dt, label: WD[dt.getDay()][0], mins: Math.round(sum(log.filter(x => x.date === k)) / 60), today: k === dkey(today), future: dt > today }); }
-  return { days, cur, freezes, best, weekStart, wkCount: new Set(wk.map(x => x.date)).size, wkSessions: wk.length, wkMin: sum(wk), moCount: mo.length, moDays: new Set(mo.map(x => x.date)).size, moMin: sum(mo), bars, doneToday: days.has(dkey(today)) };
+  return { days, stepDays: new Set(stepDays), cur, freezes, best, weekStart, wkCount: new Set(wk.map(x => x.date)).size, wkSessions: wk.length, wkMin: sum(wk), moCount: mo.length, moDays: new Set(mo.map(x => x.date)).size, moMin: sum(mo), bars, doneToday: days.has(dkey(today)) };
 }
 
 function itemDoneToday(it) {
@@ -2794,7 +2815,7 @@ function viewCalendar() {
   for (let i = 0; i < 42; i++) {
     const dt = addDays(start, i); const k = dkey(dt); const n = (byDay[k] || []).length;
     if (i >= 35 && dt.getMonth() !== m) break;
-    cells.push(`<button class="d ${dt.getMonth() !== m ? 'out' : ''} ${k === todayK ? 'today' : ''} ${n ? 'has' : ''} ${k === calSel ? 'sel' : ''} ${stepsOn(k) >= S.stepGoal ? 'goal' : ''}" data-k="${k}">${dt.getDate()}<span class="dots">${'<i></i>'.repeat(Math.min(n, 3))}</span></button>`);
+    cells.push(`<button class="d ${dt.getMonth() !== m ? 'out' : ''} ${k === todayK ? 'today' : ''} ${n || isStepWorkout(k) ? 'has' : ''} ${k === calSel ? 'sel' : ''} ${stepsOn(k) >= S.stepGoal ? 'goal' : ''}" data-k="${k}">${dt.getDate()}<span class="dots">${'<i></i>'.repeat(Math.min(Math.max(n, isStepWorkout(k) ? 1 : 0), 3))}</span></button>`);
   }
   const dayEntries = (byDay[calSel] || []).slice().sort((a, b) => a.at - b.at);
   const selDate = parseKey(calSel);
@@ -2816,7 +2837,7 @@ function viewCalendar() {
       ${Object.keys(STP.days).length ? `<div class="cal-key"><span><i class="k1"></i>Workout</span><span><i class="k2"></i>Step goal reached</span></div>` : ''}
     </div>
     <div class="sect"><span>${esc(selLabel)}</span><span style="text-transform:none;letter-spacing:0">${dayEntries.length ? `${dayEntries.length} · ${fmtMins(dayEntries.reduce((s, x) => s + x.dur, 0))}` : ''}</span></div>
-    ${stepsOn(calSel) ? `<div class="daysteps">${ic('feet')}<b>${fmtN(stepsOn(calSel))} steps</b><span>${distStr(stepsOn(calSel))} · ${fmtN(stepsKcal(stepsOn(calSel)))} kcal${stepsOn(calSel) >= S.stepGoal ? ' · goal reached ✓' : ` · ${Math.round(stepsOn(calSel) / S.stepGoal * 100)}% of goal`}</span></div>` : ''}
+    ${stepsOn(calSel) ? `<div class="daysteps">${ic('feet')}<b>${fmtN(stepsOn(calSel))} steps</b><span>${distStr(stepsOn(calSel))} · ${fmtN(stepsKcal(stepsOn(calSel)))} kcal${stepsOn(calSel) >= S.stepGoal ? ' · goal reached ✓' : ` · ${Math.round(stepsOn(calSel) / S.stepGoal * 100)}% of goal`}${isStepWorkout(calSel) ? ' · counted as a workout 🔥' : ''}</span></div>` : ''}
     <div id="entries">${dayEntries.map(entryCard).join('') || (calSel === todayK ? `<div style="margin-bottom:12px">${artCard('runner', pickQuote('train', 7), { small: true })}</div>` : `<div class="empty" style="padding:16px 20px 20px">No workouts on this day.</div>`)}</div>
     <button class="addday" data-a="add">${ic('plus')}Add workout for ${calSel === todayK ? 'today' : esc(selDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</button>
   </div>`;
@@ -3459,6 +3480,8 @@ function viewSettings() {
     <div class="block">
       <button class="set-row" data-a="steps"><span class="st"><div class="t">Step counting</div><div class="s">${isNative ? (STP.enabled ? 'On. Saves your steps about every 15 minutes and at 23:59, even when the app is closed.' : 'Off. Uses the phone\'s step sensor with almost no battery.') : 'Works in the installed app'}</div></span><span class="toggle ${STP.enabled ? 'on' : ''}"></span></button>
       <button class="set-row" data-a="goal"><span class="st"><div class="t">Daily step goal</div><div class="s">You get a notification when you reach it</div></span><span class="val">${fmtN(S.stepGoal)}</span>${ic('chevR', 'chev')}</button>
+      ${row('stepWorkout', 'Big step days count as a workout', `Walk ${fmtN(S.stepWorkoutGoal || 10000)} steps or more and the day counts as a workout, so your streak continues.`)}
+      ${S.stepWorkout !== false ? `<button class="set-row" data-a="swgoal"><span class="st"><div class="t">Steps needed for a workout</div><div class="s">Usually more than your daily goal of ${fmtN(S.stepGoal)}</div></span><span class="val">${fmtN(S.stepWorkoutGoal || 10000)}</span>${ic('chevR', 'chev')}</button>` : ''}
       ${STP.enabled ? `<button class="set-row" data-a="stepreset"><span class="st"><div class="t">Reset today's steps</div><div class="s">Use this if today's number looks wrong. Counting restarts from now.</div></span>${ic('reset')}</button>` : ''}
       ${STP.enabled && isNative ? `<button class="set-row" data-a="steplive"><span class="st"><div class="t">Always-on counting</div><div class="s">${STP.live ? 'On. Counts all day and saves every 30 seconds, so steps land on the right day. Shows a small "steps today" notification.' : 'Off. Steps are saved about every 15 minutes, so some may land on the wrong day.'}</div></span><span class="toggle ${STP.live ? 'on' : ''}"></span></button>` : ''}
       <button class="set-row" data-a="height"><span class="st"><div class="t">Height</div><div class="s">For distance and calories</div></span><span class="val">${S.height ? `${lOut(S.height)} ${lUnit().toUpperCase()}` : 'SET'}</span>${ic('chevR', 'chev')}</button>
@@ -3514,6 +3537,7 @@ function viewSettings() {
       case 'restore': return importBackup();
       case 'steps': return STP.enabled ? (await confirmBox('Turn off step counting?', 'Steps already saved stay in your history.', [{ label: 'Turn off', cls: 'danger', value: 1 }, { label: 'Cancel', cls: 'ghost', value: 0 }])) && disableSteps() : enableSteps();
       case 'goal': return pickStepGoal();
+      case 'swgoal': return pickStepWorkoutGoal();
       case 'locperm': return askLocationOnce(true);
       case 'applock': return AppGate.toggle();
       case 'autobk': if (S.autoBackup) { S.autoBackup = false; saveSettings(); toast('Automatic backup is off'); return rerenderKeepScroll(); } await autoBackupSetup(); return rerenderKeepScroll();
