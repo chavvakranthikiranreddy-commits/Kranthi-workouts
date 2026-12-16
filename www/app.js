@@ -52,6 +52,7 @@ const I = {
   chart: '<path d="M4 20h16"/><path d="M6 16l4-5 3.5 3L19 7"/><circle cx="19" cy="7" r="1.4" fill="currentColor" stroke="none"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.5-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.5 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.5 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   more: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -140,12 +141,12 @@ document.addEventListener('pointerdown', e => {
    dropped, and automatic ones that fall inside quiet hours move to the end of quiet hours. Your own reminders,
    alarms, tasks, medicines and the rest-over alert are never moved. */
 const NF_TYPES = [
-  ['workout', 'Workout reminders', 'Planned-workout nudges'], ['rest', 'Rest timer', 'Countdown in the shade and rest-over alert'],
+  ['workout', 'Workout reminders', 'Planned-workout nudges and the afternoon nudge'], ['rest', 'Rest timer', 'Countdown in the shade and rest-over alert'],
   ['money', 'Money', 'Bills, salary day, budget, lend and borrow'], ['health', 'Water and health', 'Drink-water and health check-ins'],
   ['review', 'Night review', '21:30 mood and day check-in'], ['sleep', 'Bedtime', 'Wind-down before bed'],
 ];
 function nfType(id) {
-  if (id >= 500 && id <= 506) return 'workout';
+  if ((id >= 500 && id <= 506) || (id >= 520 && id <= 526)) return 'workout';
   if (id === 93010 || id === 93011) return 'rest';
   if ((id >= 600 && id <= 702) || (id >= 760 && id <= 789)) return 'money';
   if (id === 710 || (id >= 90000 && id < 91000)) return 'health';
@@ -169,7 +170,24 @@ if (P.LocalNotifications && P.LocalNotifications.schedule) {
   const raw = P.LocalNotifications.schedule.bind(P.LocalNotifications);
   P.LocalNotifications.schedule = opts => { const list = ((opts && opts.notifications) || []).map(shapeNotif).filter(Boolean); return list.length ? raw(Object.assign({}, opts, { notifications: list })) : Promise.resolve({ notifications: [] }); };
 }
+async function scheduleFourPm() {
+  if (!P.LocalNotifications) return;
+  const ids = [520, 521, 522, 523, 524, 525, 526];
+  try { await P.LocalNotifications.cancel({ notifications: ids.map(id => ({ id })) }); } catch (e) { /* ignore */ }
+  if (S.fourPm === false) return;
+  const st = computeStats(); const now = new Date(); const out = [];
+  const [hh, mm] = String(S.fourPmAt || '16:00').split(':').map(Number);
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(new Date(), i); d.setHours(hh, mm || 0, 0, 0);
+    if (d <= now || st.days.has(dkey(d))) continue;
+    if (Array.isArray(S.restDays) && S.restDays.includes(d.getDay())) continue;
+    const streak = i === 0 ? st.cur : 0;
+    out.push({ id: ids[i], title: streak ? `Keep your ${streak}-day streak 🔥` : 'No workout yet today', body: streak ? 'You haven\'t trained yet today. A 15-minute session or 10,000 steps keeps it alive.' : 'Even 15 minutes counts. Tap to pick a quick workout.', channelId: 'kw_remind', schedule: { at: d, allowWhileIdle: true }, extra: { mm_action: 'start' }, smallIcon: 'ic_stat_kw', iconColor: S.accent });
+  }
+  try { if (out.length) await P.LocalNotifications.schedule({ notifications: out }); } catch (e) { /* notifications off */ }
+}
 function rescheduleAll() {
+  try { scheduleFourPm(); } catch (e) { /* ignore */ }
   try { scheduleReminders(true); } catch (e) { /* ignore */ }
   try { Life.reschedule && Life.reschedule(); } catch (e) { /* ignore */ }
   try { Money.rescheduleBills && Money.rescheduleBills(); } catch (e) { /* ignore */ }
@@ -209,7 +227,7 @@ if (!S.v55) { S.v55 = 1; S.theme = 'light'; if (String(S.accent).toUpperCase() =
 // 7.0 Prism Flow: one cobalt colour for actions everywhere (sections are told apart by the dock and headings).
 const PRISM = '#3F51D9';
 // One source for the version: the installed APK reports its own (e.g. 7.0.23); the web preview uses this.
-const APP_VERSION = '7.7';
+const APP_VERSION = '7.9';
 let appBuild = null;
 const SECTION_COLORS = {}, SECTION_INK = {}, SECTION_TEXT = {};
 const curAccent = () => S.accent || PRISM;
@@ -284,7 +302,8 @@ let body = DB.get('body', []);
 let plan = DB.get('plan', null);
 let customEx = DB.get('customEx', []);
 const saveTimers = () => DB.set('timers', timers);
-const saveLog = () => DB.set('log', log);
+let fourT = null;
+const saveLog = () => { const r = DB.set('log', log); setTimeout(checkStreakRecord, 400); clearTimeout(fourT); fourT = setTimeout(() => { try { scheduleFourPm(); } catch (e) { /* ignore */ } }, 800); return r; };
 const saveBody = () => DB.set('body', body);
 const savePlan = () => DB.set('plan', plan);
 const emptyPlan = () => { const p = {}; for (let d = 0; d < 7; d++) p[d] = { rest: false, items: [], remind: false, time: '06:00' }; return p; };
@@ -623,7 +642,7 @@ function mergeSteps(r) {
   DB.set('steps', STP.days);
   if (before < S.stepGoal && STP.today >= S.stepGoal && before > 0) toast(`🎉 Step goal reached: ${fmtN(STP.today)} steps`);
   const swg = S.stepWorkoutGoal || 10000;
-  if (S.stepWorkout !== false && before > 0 && before < swg && STP.today >= swg) { toast(`${fmtN(STP.today)} steps: counts as today's workout. Streak safe 🔥`); try { pushWidget(true); } catch (e) { /* ignore */ } }
+  if (S.stepWorkout !== false && before > 0 && before < swg && STP.today >= swg) { toast(`${fmtN(STP.today)} steps: counts as today's workout. Streak safe 🔥`); try { pushWidget(true); scheduleFourPm(); } catch (e) { /* ignore */ } }
   paintStepsCard();
 }
 async function enableSteps() {
@@ -780,6 +799,7 @@ function handleBack() {
 }
 
 function toast(msg, { undo } = {}) {
+  if (/could not|couldn|fail|wrong|error/i.test(msg)) { try { if (S.vibrate && P.Haptics) P.Haptics.notification({ type: 'ERROR' }); } catch (e) { /* ignore */ } }
   // A success message right after a failed save would be misleading, so it is dropped.
   if (Date.now() - (DB.failAt || 0) < 1500 && !/could not|couldn|fail|full|wrong|error/i.test(msg)) return;
   $$('.toast').forEach(t => t.remove());
@@ -819,7 +839,7 @@ function sheet(inner, { center = false, onClose } = {}) {
   if (!center) { let y0 = null, dy = 0;
     sh.addEventListener('touchstart', e => { if (sh.scrollTop > 0 || e.target.closest('input,textarea,select,.daygrid,.chartwrap')) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
     sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 0) sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-    sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; if (dy > 110) close(); else sh.style.transform = ''; y0 = null; }, { passive: true }); }
+    sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = reduce ? '' : 'transform .32s cubic-bezier(.34,1.56,.64,1)'; if (dy > 110) close(); else { sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; }, 340); } y0 = null; }, { passive: true }); }
   layer.appendChild(bd);
   requestAnimationFrame(() => { if (!sh.contains(document.activeElement)) sh.focus({ preventScroll: true }); });
   return { el: sh, close };
@@ -1064,7 +1084,7 @@ function pickPhoto(set) {
 const photoHtml = p => p ? `<img class="artph" alt="" src="${photoUrl(p[0])}" data-ph="${p[0]}" decoding="async" referrerpolicy="no-referrer" draggable="false"><span class="artcred">Photo: ${esc(p[1])} · Unsplash</span>` : '';
 function artCard(scene, quote, { small = false, tag = '' } = {}) {
   const set = Object.keys(QUOTES).find(k => QUOTES[k].includes(quote)) || 'train';
-  const ph = photosOn() ? pickPhoto(set) : null;
+  const ph = null; // 7.9: one calm card style, no photos
   return `<figure class="art art2 ${small ? 'small' : ''} art-${set}" data-set="${set}"><span class="artblob"></span><span class="artfig">${Moves.svgFor(pickMove(set), { cls: 'artmv' })}</span>${photoHtml(ph)}
     <figcaption>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<q>${esc(quote)}</q><small class="arthint">Tap for another</small></figcaption></figure>`;
 }
@@ -1088,7 +1108,7 @@ const TABS = [
 ];
 const MTABS = [
   { id: 'm-home', label: 'Overview', icon: 'wallet' },
-  { id: 'm-txns', label: 'Transactions', icon: 'list2' },
+  { id: 'm-txns', label: 'Spends', icon: 'list2' },
   { id: 'm-budget', label: 'Budget & bills', icon: 'target' },
   { id: 'm-insights', label: 'Insights', icon: 'pie' },
   { id: 'm-settings', label: 'Settings', icon: 'gear' },
@@ -1113,7 +1133,7 @@ const DESTS = [
 // Modules: switch whole sections off in Settings. Nothing is deleted; they come back when switched on.
 const modOn = x => { const id = typeof x === 'string' ? x : x.id; return id === 'home' || S['mod_' + id] !== false; };
 const CTX = {
-  muscle: [['today', 'Overview'], ['timers', 'Train'], ['calendar', 'Week'], ['progress', 'Progress']],
+  muscle: [['today', 'Overview'], ['timers', 'Train'], ['calendar', 'Calendar'], ['progress', 'Progress']],
   money: [['m-home', 'Overview'], ['m-txns', 'Spends'], ['m-budget', 'Budget'], ['m-insights', 'Insights']],
   life: [['l-home', 'Overview'], ['l-notes', 'Notes'], ['l-tasks', 'Tasks'], ['l-clock', 'Clock']],
 };
@@ -1251,7 +1271,8 @@ function viewHome() {
       <span class="fart" aria-hidden="true">${Moves.svgFor(pickMove(nu.done ? 'done' : 'train'), { cls: 'artmv' })}</span>
     </section>
     <div class="sumcard" role="group" aria-label="Today in numbers">
-      ${(() => { const wd = modOn('money') && M_SETUP() ? Money.widgetData() : null; const ring = (a, k, v, sub, f) => { const RR = 20, CC = 2 * Math.PI * RR; return `<button class="sumr" data-a="${a}"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="trk" cx="24" cy="24" r="${RR}"/><circle class="bar" cx="24" cy="24" r="${RR}" stroke-dasharray="${CC.toFixed(1)}" stroke-dashoffset="${(CC * (1 - Math.max(0, Math.min(1, f)))).toFixed(1)}"/></svg><b>${v}</b><small>${sub}</small></button>`; };
+      ${(() => { const wd = modOn('money') && M_SETUP() ? Money.widgetData() : null; const hr = new Date().getHours(); const focus = hr < 12 ? 'steps' : hr < 18 ? 'water' : (wd && !wd.locked ? 'money' : 'habits');
+        const ring = (a, k, v, sub, f) => { const RR = 20, CC = 2 * Math.PI * RR; return `<button class="sumr ${a === focus ? 'focus' : ''}" style="--c:${CC.toFixed(1)}" data-a="${a}"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="trk" cx="24" cy="24" r="${RR}"/><circle class="bar" cx="24" cy="24" r="${RR}" stroke-dasharray="${CC.toFixed(1)}" stroke-dashoffset="${(CC * (1 - Math.max(0, Math.min(1, f)))).toFixed(1)}"/></svg><b>${v}</b><small>${sub}</small></button>`; };
         return ring('steps', 'steps', STP.enabled || steps ? fmtN(steps) : 'Off', STP.enabled || steps ? `of ${fmtN(S.stepGoal)} steps` : 'steps · tap', pct)
           + ring('water', 'water', `${String(Math.round(hh.w / 100) / 10).replace(/\.0$/, '')} L`, `of ${String(hh.tw / 1000).replace(/\.0+$/, '')} L water`, hh.tw ? hh.w / hh.tw : 0)
           + ring('protein', 'protein', `${Math.round(hh.p || 0)} g`, `of ${Math.round(hh.tp || 0)} g protein`, hh.tp ? (hh.p || 0) / hh.tp : 0)
@@ -1804,6 +1825,16 @@ const findTimer = id => timers.find(t => t.id === id) || allTemplates().find(t =
 // Walking more than the step-workout target (e.g. 10,000) counts that day as a workout, so the streak continues.
 const isStepWorkout = k => S.stepWorkout !== false && stepsOn(k) >= (S.stepWorkoutGoal || 10000);
 const stepWorkoutDays = () => S.stepWorkout === false ? [] : Object.entries(STP.days).filter(([, v]) => v >= (S.stepWorkoutGoal || 10000)).map(([k]) => k);
+function streakRecordHtml(st) {
+  const ls = st.lastStreak, br = st.bestRun; if (!ls && !(br && br.len > st.cur)) return '';
+  const fmtD = k => k ? parseKey(k).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+  const target = ls && ls.len >= st.cur ? ls.len : (br && br.len > st.cur ? br.len : 0);
+  return `<div class="srec">
+    ${ls ? `<span><small>Last streak</small><b>${ls.len} ${ls.len === 1 ? 'day' : 'days'}</b><em>${fmtD(ls.from)}–${fmtD(ls.to)}</em></span>` : ''}
+    ${br ? `<span><small>Best ever</small><b>${br.len} ${br.len === 1 ? 'day' : 'days'}</b><em>${fmtD(br.from)}–${fmtD(br.to)}</em></span>` : ''}
+    ${target ? `<p>${target - st.cur + 1} more ${target - st.cur + 1 === 1 ? 'day' : 'days'} to beat your ${ls && target === ls.len ? 'last streak' : 'best'}.</p>` : st.cur && br && st.cur >= br.len ? '<p>This is your best streak ever. 🏆</p>' : ''}
+  </div>`;
+}
 function computeStats() {
   const stepDays = stepWorkoutDays();
   const days = new Set([...log.map(x => x.date), ...stepDays]);
@@ -1819,8 +1850,14 @@ function computeStats() {
     if (S.streakFreeze !== false && cur > 0 && days.has(dkey(prev)) && !frozen.has(wkOf(d))) { frozen.add(wkOf(d)); freezes++; d = prev; continue; }
     break;
   }
-  let best = 0, run = 0, prev = null;
-  [...days].sort().forEach(k => { const dt = parseKey(k); run = prev && Math.round((dt - prev) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = dt; });
+  let best = 0, run = 0, prev = null; const runs = []; let runStart = null;
+  [...days].sort().forEach(k => { const dt = parseKey(k); if (prev && Math.round((dt - prev) / 864e5) === 1) run++; else { if (run) runs.push({ len: run, from: runStart, to: dkey(prev) }); run = 1; runStart = k; } best = Math.max(best, run); prev = dt; });
+  if (run) runs.push({ len: run, from: runStart, to: dkey(prev) });
+  // "Last streak": the most recent streak that has ended. A new streak replaces it when it ends.
+  const liveEnd = cur > 0 ? runs[runs.length - 1] : null;
+  const ended = runs.filter(r => r !== liveEnd);
+  const lastStreak = ended.length ? ended[ended.length - 1] : null;
+  const bestRun = runs.reduce((a, r) => (r.len > (a ? a.len : 0) ? r : a), null);
   const offset = (today.getDay() - S.weekStart + 7) % 7;
   const weekStart = addDays(today, -offset);
   const inRange = (from, to) => log.filter(x => { const dt = parseKey(x.date); return dt >= from && dt < to; });
@@ -1829,7 +1866,7 @@ function computeStats() {
   const mo = inRange(mStart, mEnd);
   const sum = a => a.reduce((s, x) => s + (x.dur || 0), 0);
   const bars = []; for (let i = 0; i < 7; i++) { const dt = addDays(weekStart, i); const k = dkey(dt); bars.push({ k, dt, label: WD[dt.getDay()][0], mins: Math.round(sum(log.filter(x => x.date === k)) / 60), today: k === dkey(today), future: dt > today }); }
-  return { days, stepDays: new Set(stepDays), cur, freezes, best, weekStart, wkCount: new Set(wk.map(x => x.date)).size, wkSessions: wk.length, wkMin: sum(wk), moCount: mo.length, moDays: new Set(mo.map(x => x.date)).size, moMin: sum(mo), bars, doneToday: days.has(dkey(today)) };
+  return { days, stepDays: new Set(stepDays), cur, freezes, best, lastStreak, bestRun, runs, weekStart, wkCount: new Set(wk.map(x => x.date)).size, wkSessions: wk.length, wkMin: sum(wk), moCount: mo.length, moDays: new Set(mo.map(x => x.date)).size, moMin: sum(mo), bars, doneToday: days.has(dkey(today)) };
 }
 
 function itemDoneToday(it) {
@@ -1981,7 +2018,7 @@ function viewToday() {
   const cards = todayOrder().filter(id => !hidden.has(id)).map(id => CARD[id]()).filter(Boolean).map(x => `<div class="tcardw">${x}</div>`).join('');
   view.innerHTML = `<div class="page today" style="padding-top:12px">
     <div class="hello2"><div><div class="hi">${hi}${S.name ? ', ' + esc(S.name) : ''}</div><div class="dt">${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-      <button class="streak2" data-a="cal" aria-label="${st.cur} day streak"><span>🔥</span><b>${st.cur}</b></button></div>
+      <button class="streak2 ${fireTier(st.cur)}" data-a="cal" aria-label="${st.cur} day streak"><span>🔥</span><b>${st.cur}</b></button></div>
     <div class="week">${st.bars.map(b => {
       const planned = plan && plan[b.dt.getDay()] && !plan[b.dt.getDay()].rest && plan[b.dt.getDay()].items.length;
       const done = st.days.has(b.k);
@@ -2557,6 +2594,7 @@ function showFinish(R, entry, ms) {
     <div class="big">${entry ? (entry.partial ? 'WORKOUT SAVED' : 'WORKOUT COMPLETE') : (R.timer.noLog ? 'REST OVER' : 'TIME’S UP')}</div>
     <div class="tt">${esc(R.timer.name)}</div>
     <div class="meta">${fmt(ms / 1000)}${entry ? ` · added to ${new Date().toLocaleDateString(undefined, { weekday: 'long' })} in your calendar` : ''}</div>
+    ${entry ? finishExtras(entry) : ''}
     ${entry ? artCard('summit', QUOTES.done[Math.floor(Math.random() * QUOTES.done.length)], { small: true }) : `<p class="quote-line">${esc(R.timer.noLog ? 'Breathe. Reset. Go again.' : pickQuote('train'))}</p>`}
     ${entry ? `<div class="sect" style="justify-content:center">How did it feel?</div>
       <div class="feel">${FEEL.map((x, i) => `<button data-f="${i + 1}" aria-label="${x.t}">${x.e}</button>`).join('')}</div>
@@ -2612,6 +2650,7 @@ function celebratePRs(entry) {
   entry.exercises.forEach(ex => { const b0 = before[ex.name]; if (!b0) return; const top = bestOf(ex.sets || []); if (!top) return; const w = top.w || 0; if (w > b0.w || (w === b0.w && top.r > b0.r)) prs.push(`${ex.name} ${setStr(top)}`); });
   if (!prs.length) return;
   try { if (P.Haptics) P.Haptics.notification({ type: 'SUCCESS' }); } catch (e) { /* ignore */ }
+  confetti();
   confirmBox(`🏆 New personal record${prs.length > 1 ? 's' : ''}!`, prs.join('\n'), [{ label: 'Keep going', cls: 'primary', value: 1 }]);
 }
 const setStr = s => (s.w ? `${wOut(s.w)} ${wUnit()} × ${s.r}` : `${s.r} reps`);
@@ -2848,7 +2887,7 @@ async function finishGym(d, { editing, live, close }) {
       if (i < 0) setTimeout(() => celebratePRs(entry), 900);
       saveLog(); if (!editing) DB.del('gymdraft');
       s.close(); close(true);
-      toast(prs.length ? `Saved · ${prs.length} new PR${prs.length > 1 ? 's' : ''} 🏆` : 'Workout saved');
+      if (!editing) setTimeout(() => finishSheet(entry), 250); else toast('Workout saved');
       if (b.dataset.cool) setTimeout(() => startTimer(Yoga.timers.find(x => x.id === 'y-cool')), 400);
     }
   });
@@ -2873,7 +2912,7 @@ function viewCalendar() {
   for (let i = 0; i < 42; i++) {
     const dt = addDays(start, i); const k = dkey(dt); const n = (byDay[k] || []).length;
     if (i >= 35 && dt.getMonth() !== m) break;
-    cells.push(`<button class="d ${dt.getMonth() !== m ? 'out' : ''} ${k === todayK ? 'today' : ''} ${n || isStepWorkout(k) ? 'has' : ''} ${k === calSel ? 'sel' : ''} ${stepsOn(k) >= S.stepGoal ? 'goal' : ''}" data-k="${k}">${dt.getDate()}<span class="dots">${'<i></i>'.repeat(Math.min(Math.max(n, isStepWorkout(k) ? 1 : 0), 3))}</span></button>`);
+    cells.push(`<button class="d ${dt.getMonth() !== m ? 'out' : ''} ${k === todayK ? 'today' : ''} ${n || isStepWorkout(k) ? 'has' : ''} ${n >= 3 ? 'lv3' : n === 2 ? 'lv2' : !n && isStepWorkout(k) ? 'lvs' : ''} ${k === calSel ? 'sel' : ''} ${stepsOn(k) >= S.stepGoal ? 'goal' : ''}" data-k="${k}">${dt.getDate()}<span class="dots">${'<i></i>'.repeat(Math.min(Math.max(n, isStepWorkout(k) ? 1 : 0), 3))}</span></button>`);
   }
   const dayEntries = (byDay[calSel] || []).slice().sort((a, b) => a.at - b.at);
   const selDate = parseKey(calSel);
@@ -2881,18 +2920,18 @@ function viewCalendar() {
 
   view.innerHTML = topbar('Calendar') + `<div class="page">
     <div class="stats">
-      <div class="stat hero"><span class="flame">🔥</span><div><div class="k">Current streak</div><div class="v">${st.cur}<small>${st.cur === 1 ? 'day' : 'days'}</small></div><div class="s">${st.doneToday ? 'Today is done. Keep it going tomorrow!' : st.cur ? 'Work out today to keep your streak alive.' : 'Finish a workout today to start a streak.'}</div></div></div>
+      <div class="stat hero"><span class="flame ${fireTier(st.cur)}">🔥</span><div><div class="k">Current streak</div><div class="v">${st.cur}<small>${st.cur === 1 ? 'day' : 'days'}</small></div><div class="s">${st.doneToday ? 'Today is done. Keep it going tomorrow!' : st.cur ? 'Work out today to keep your streak alive.' : 'Finish a workout today to start a streak.'}</div>${streakRecordHtml(st)}</div></div>
       <div class="stat"><div class="k">This week</div><div class="v">${st.wkCount}<small>days</small></div><div class="s">${st.wkSessions} sessions · ${fmtMins(st.wkMin)}</div></div>
       <div class="stat"><div class="k">This month</div><div class="v">${st.moDays}<small>days</small></div><div class="s">${st.moCount} sessions · ${fmtMins(st.moMin)}</div></div>
       <div class="stat" style="grid-column:span 2;padding:14px 0 12px"><div class="k" style="padding:0 16px">Minutes this week</div>
-        <div class="bars">${st.bars.map(b => `<div class="b"><em>${b.mins || ''}</em><i class="${b.mins ? 'on' : ''}" style="height:${Math.max(4, b.mins / maxBar * 70)}px"></i><span style="${b.today ? 'color:var(--accent-text)' : ''}">${b.label}</span></div>`).join('')}</div>
+        <div class="bars">${st.bars.map(b => `<div class="b" data-tip="${esc(b.dt.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }))}: ${b.mins ? b.mins + ' min' : 'no workout'}"><em>${b.mins || ''}</em><i class="${b.mins ? 'on' : ''}" style="height:${Math.max(4, b.mins / maxBar * 70)}px"></i><span style="${b.today ? 'color:var(--accent-text)' : ''}">${b.label}</span></div>`).join('')}</div>
         <div class="s" style="padding:6px 16px 0">Best streak: <b style="color:var(--text)">${st.best} ${st.best === 1 ? 'day' : 'days'}</b></div></div>
     </div>
     <div class="sect">Workout calendar</div>
     <div class="cal">
       <div class="cal-head"><button data-a="pm" aria-label="Previous month">${ic('chevL')}</button><span class="m">${MONTHS[m]} ${y}</span><button data-a="nm" aria-label="Next month">${ic('chevR')}</button></div>
       <div class="cal-grid">${[0, 1, 2, 3, 4, 5, 6].map(i => `<div class="wd">${WD[(i + S.weekStart) % 7]}</div>`).join('')}${cells.join('')}</div>
-      ${Object.keys(STP.days).length ? `<div class="cal-key"><span><i class="k1"></i>Workout</span><span><i class="k2"></i>Step goal reached</span></div>` : ''}
+      <div class="cal-key"><span><i class="k1"></i>1 workout</span><span><i class="kl2"></i>2</span><span><i class="kl3"></i>3+</span>${S.stepWorkout !== false ? '<span><i class="kls"></i>Step workout</span>' : ''}${Object.keys(STP.days).length ? '<span><i class="k2"></i>Step goal</span>' : ''}</div>
     </div>
     <div class="sect"><span>${esc(selLabel)}</span><span style="text-transform:none;letter-spacing:0">${dayEntries.length ? `${dayEntries.length} · ${fmtMins(dayEntries.reduce((s, x) => s + x.dur, 0))}` : ''}</span></div>
     ${stepsOn(calSel) ? `<div class="daysteps">${ic('feet')}<b>${fmtN(stepsOn(calSel))} steps</b><span>${distStr(stepsOn(calSel))} · ${fmtN(stepsKcal(stepsOn(calSel)))} kcal${stepsOn(calSel) >= S.stepGoal ? ' · goal reached ✓' : ` · ${Math.round(stepsOn(calSel) / S.stepGoal * 100)}% of goal`}${isStepWorkout(calSel) ? ' · counted as a workout 🔥' : ''}</span></div>` : ''}
@@ -3491,6 +3530,8 @@ function viewSettings() {
     <div class="sect">Notifications</div>
     <div class="block">
       ${NF_TYPES.map(([k, t, sub]) => `<button class="set-row" data-nf="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${(S.nf || {})[k] !== false ? 'on' : ''}"></span></button>`).join('')}
+      <button class="set-row" data-nf="fourpm"><span class="st"><div class="t">No-workout nudge</div><div class="s">If you haven't trained by ${S.fourPmAt || '16:00'}, Vyora reminds you, and mentions your streak.</div></span><span class="toggle ${S.fourPm !== false ? 'on' : ''}"></span></button>
+      ${S.fourPm !== false ? `<div class="set-row qhrow"><label class="qh"><span>Remind me at</span><input type="time" id="fourat" value="${S.fourPmAt || '16:00'}"></label></div>` : ''}
       <button class="set-row" data-nf="quiet"><span class="st"><div class="t">Quiet hours</div><div class="s">Automatic reminders wait until quiet hours end. Your own reminders, alarms and medicines still ring.</div></span><span class="toggle ${S.quietOn ? 'on' : ''}"></span></button>
       ${S.quietOn ? `<div class="set-row qhrow"><label class="qh"><span>From</span><input type="time" id="qfrom" value="${S.quietFrom || '22:00'}"></label><label class="qh"><span>To</span><input type="time" id="qto" value="${S.quietTo || '07:00'}"></label></div>` : ''}
     </div>
@@ -3654,11 +3695,13 @@ async function getStartedDo(k) {
 document.addEventListener('click', e => {
   const nf = e.target.closest && e.target.closest('[data-nf]'); if (!nf) return;
   const k = nf.dataset.nf; tap();
-  if (k === 'quiet') { S.quietOn = !S.quietOn; toast(S.quietOn ? `Quiet ${S.quietFrom || '22:00'}–${S.quietTo || '07:00'}` : 'Quiet hours off'); }
+  if (k === 'fourpm') { S.fourPm = S.fourPm === false; toast(S.fourPm ? `Nudge at ${S.fourPmAt || '16:00'} if no workout` : 'No-workout nudge off'); }
+  else if (k === 'quiet') { S.quietOn = !S.quietOn; toast(S.quietOn ? `Quiet ${S.quietFrom || '22:00'}–${S.quietTo || '07:00'}` : 'Quiet hours off'); }
   else { S.nf = Object.assign({}, S.nf); S.nf[k] = S.nf[k] === false; toast(S.nf[k] ? 'Notifications on' : 'Notifications off'); }
   saveSettings(); rescheduleAll(); rerenderKeepScroll();
 });
 document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'fourat') { S.fourPmAt = e.target.value || '16:00'; saveSettings(); scheduleFourPm(); toast(`Nudge at ${S.fourPmAt} if no workout`); return; }
   if (!e.target || (e.target.id !== 'qfrom' && e.target.id !== 'qto')) return;
   if (e.target.id === 'qfrom') S.quietFrom = e.target.value || '22:00'; else S.quietTo = e.target.value || '07:00';
   saveSettings(); rescheduleAll(); toast(`Quiet ${S.quietFrom || '22:00'}–${S.quietTo || '07:00'}`);
@@ -3751,6 +3794,143 @@ const AppGate = {
 /* ---------- boot ---------- */
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Awake.want) Awake.on(); });
 // program.js loads after this file, so draw the first screen once every script has run.
+/* ---------- 7.9: feel and flow ---------- */
+const fireTier = n => (n >= 30 ? 'f30' : n >= 7 ? 'f7' : n >= 3 ? 'f3' : 'f1');
+// Confetti: a short burst for a new PR or a new best streak.
+function confetti() {
+  if (reduceMotion()) return;
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const cols = [S.accent || '#3F51D9', '#F59F00', '#16A34A', '#E8590C', '#7C5CD6', '#0891B2'];
+  for (let i = 0; i < 46; i++) { const p = document.createElement('i'); p.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-delay:${Math.random() * 0.25}s;--dx:${(Math.random() - 0.5) * 160}px;--rot:${Math.random() * 720 - 360}deg;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`; box.appendChild(p); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 2200);
+}
+// A new best streak (3 days or more) gets one celebration.
+function checkStreakRecord() {
+  try {
+    const st = computeStats(); if (st.cur < 3 || !st.bestRun || st.cur < st.bestRun.len) return;
+    if ((S.bestCelebrated || 0) >= st.cur) return;
+    const first = !S.bestCelebrated; S.bestCelebrated = st.cur; saveSettings();
+    if (first && st.runs.length <= 1) return; // nothing to beat yet
+    confetti(); try { if (P.Haptics) P.Haptics.notification({ type: 'SUCCESS' }); } catch (e) { /* ignore */ }
+    toast(`🏆 New best streak: ${st.cur} days!`);
+  } catch (e) { /* ignore */ }
+}
+// What a finished workout did: streak, sets, volume, muscles, and a Share button.
+function finishExtras(entry) {
+  const st = computeStats(); const sets = (entry.exercises || []).reduce((a, x) => a + (x.sets || []).length, 0);
+  const vol = (entry.exercises || []).reduce((a, x) => a + (x.sets || []).reduce((b, s) => b + (s.w || 0) * (s.r || 0), 0), 0);
+  const mus = {}; (entry.exercises || []).forEach(ex => (Moves.get(ex.name).muscles || []).forEach((m, i) => { mus[m] = Math.min(1, (mus[m] || 0) + (i === 0 ? 0.5 : 0.25) * Math.max(1, (ex.sets || []).length)); }));
+  const hasMus = Object.keys(mus).some(m => Moves.MNAME[m] && m !== 'full');
+  return `<div class="fx">
+    <div class="fxs"><span class="${fireTier(st.cur)}">🔥 <b>${st.cur}</b> day streak</span>${sets ? `<span><b>${sets}</b> sets</span>` : ''}${vol ? `<span><b>${fmtN(Math.round(wOut(vol)))}</b> ${wUnit()} lifted</span>` : ''}</div>
+    ${hasMus && typeof BodyMap !== 'undefined' ? `<div class="fxmap">${BodyMap.svg(mus, { label: 'Muscles you trained' })}</div>` : ''}
+    <button class="btn" data-share="${entry.id}">${ic('share')}Share</button>
+  </div>`;
+}
+function finishSheet(entry) {
+  try { if (P.Haptics) P.Haptics.notification({ type: 'SUCCESS' }); } catch (e) { /* ignore */ }
+  const s = sheet(`<div class="cdone"><div class="cdbig">💪</div><h2>Workout saved</h2><p class="sub">${esc(entry.title || 'Workout')} · ${fmtMins(entry.dur || 0)}</p>${finishExtras(entry)}<button class="btn primary" data-a="ok" style="margin-top:14px;width:100%">Done</button></div>`);
+  s.el.addEventListener('click', e => { if (e.target.closest('[data-a="ok"]')) s.close(); });
+}
+async function shareWorkout(id) {
+  const x = log.find(e => e.id === id); if (!x) return;
+  const st = computeStats(); const sets = (x.exercises || []).reduce((a, e) => a + (e.sets || []).length, 0);
+  const text = `${x.title || 'Workout'} done: ${fmtMins(x.dur || 0)}${sets ? `, ${sets} sets` : ''}. ${st.cur}-day streak 🔥 #Vyora`;
+  try { if (P.Share) await P.Share.share({ title: 'My workout', text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied to share'); } } catch (e) { /* cancelled */ }
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-share]'); if (b) { tap(); shareWorkout(b.dataset.share); } });
+
+// Charts: tap a bar to see its exact value.
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]'); $$('.tipb').forEach(x => x.remove()); if (!t) return;
+  const r = t.getBoundingClientRect(); const b = document.createElement('div'); b.className = 'tipb'; b.textContent = t.dataset.tip; b.setAttribute('role', 'status');
+  document.body.appendChild(b); const w = b.offsetWidth; b.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; b.style.top = Math.max(8, r.top - b.offsetHeight - 8) + 'px';
+  tap(); setTimeout(() => b.remove(), 2200);
+});
+
+// Haptic tick on toggles, steppers and segmented choices.
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.toggle, .set-row:has(.toggle), .pbtn, .seg button, .chip, .stepbtn')) tap('LIGHT'); }, true);
+
+// Check-mark pop when you tick a task, habit or list item.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tdone], [data-hab], [data-li]'); if (!b) return;
+  const attr = ['data-tdone', 'data-hab', 'data-li'].find(a => b.hasAttribute(a)); const sel = `[${attr}="${CSS.escape(b.getAttribute(attr))}"]`;
+  setTimeout(() => { const n = document.querySelector(sel); if (n) { n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } }, 40);
+}, true);
+
+// Count-up numbers and filling rings when you open a screen (not on every small update).
+let animTab = null;
+function countUp(root) {
+  if (reduceMotion()) return;
+  root.querySelectorAll('.stat .v, .sumr b, .mhero .safe b, .mhero .left b, .rbig b, .rstats b').forEach(n => {
+    const tn = [...n.childNodes].find(c => c.nodeType === 3 && /\d/.test(c.textContent)); if (!tn) return;
+    const m = tn.textContent.match(/^(\D*)([\d,]+(?:\.\d+)?)(.*)$/s); if (!m) return;
+    const target = parseFloat(m[2].replace(/,/g, '')); if (!(target > 0) || target > 1e8) return;
+    const dec = (m[2].split('.')[1] || '').length, comma = m[2].includes(','); const t0 = performance.now(), D = 650;
+    const fmtv = v => { const x = dec ? v.toFixed(dec) : String(Math.round(v)); return comma ? Number(x).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : x; };
+    const stepf = now => { const p = Math.min(1, (now - t0) / D); const v = target * (1 - Math.pow(1 - p, 3)); tn.textContent = m[1] + fmtv(p >= 1 ? target : v) + m[3]; if (p < 1) requestAnimationFrame(stepf); };
+    requestAnimationFrame(stepf);
+  });
+}
+new MutationObserver(() => {
+  if (animTab === currentTab) return; animTab = currentTab;
+  view.classList.add('anim-in'); countUp(view); setTimeout(() => view.classList.remove('anim-in'), 900);
+}).observe(view, { childList: true });
+
+// Swipe a list row: left to delete (with Undo), right to edit or tick it off. Buttons still work as before.
+(() => {
+  let row = null, x0 = 0, y0 = 0, dx = 0, lock = null;
+  const rowOf = t => t.closest && t.closest('.txrow, .trow');
+  document.addEventListener('touchstart', e => { row = rowOf(e.target); if (!row || row.closest('.sheet')) { row = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; lock = null; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!row) return; const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (lock === null && (Math.abs(mx) > 10 || Math.abs(my) > 10)) lock = Math.abs(mx) > Math.abs(my) * 1.4 ? 'x' : 'y';
+    if (lock !== 'x') return; dx = Math.max(-140, Math.min(140, mx));
+    row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; row.classList.toggle('swl', dx < -70); row.classList.toggle('swr', dx > 70);
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!row) return; const r = row; row = null; r.style.transition = 'transform .22s ease'; r.style.transform = ''; r.classList.remove('swl', 'swr');
+    if (lock !== 'x' || Math.abs(dx) < 90) return; tap('MEDIUM');
+    if (r.classList.contains('txrow')) { const id = r.dataset.tx; if (dx < 0) Money.deleteTx(id); else Money.editTx(id); return; }
+    const td = r.querySelector('[data-tdone]'); if (!td) return; const id = td.dataset.tdone;
+    if (dx < 0) Life.deleteTask(id); else Life.toggleTask(id);
+  }, { passive: true });
+})();
+
+// Long-press the + button: add your last expense again.
+(() => {
+  let t = null, fired = false;
+  document.addEventListener('pointerdown', e => { const p = e.target.closest && e.target.closest('[data-plus]'); if (!p) return; fired = false; t = setTimeout(() => {
+    fired = true; tap('HEAVY'); const lt = modOn('money') && M_SETUP() ? Money.lastTx() : null;
+    if (!lt) { toast('Long-press repeats your last expense. Add one first.'); return; }
+    const s = sheet(`<h2>Repeat last expense?</h2><p class="sub">${inrS(lt.amount)}${lt.payee ? ' · ' + esc(lt.payee) : ''}, dated today.</p><div class="btns two"><button class="btn" data-a="no">Cancel</button><button class="btn primary" data-a="yes">Add ${inrS(lt.amount)}</button></div>`);
+    s.el.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; s.close(); if (b.dataset.a === 'yes') Money.repeatLast(); });
+  }, 550); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => document.addEventListener(n, () => clearTimeout(t)));
+  document.addEventListener('click', e => { if (fired && e.target.closest && e.target.closest('[data-plus]')) { e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
+})();
+const inrS = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+// Pull down on Today to refresh weather, steps and the copied-SMS check.
+(() => {
+  let y0 = null, d = 0; let ind = null;
+  view.addEventListener('touchstart', e => { if (currentTab !== 'home' || view.scrollTop > 0 || $('#layer > .screen, .backdrop')) { y0 = null; return; } y0 = e.touches[0].clientY; d = 0; }, { passive: true });
+  view.addEventListener('touchmove', e => {
+    if (y0 == null) return; d = e.touches[0].clientY - y0; if (d <= 0) return;
+    if (!ind) { ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = ic('refresh') || '↻'; document.body.appendChild(ind); }
+    const k = Math.min(1, d / 110); ind.style.opacity = k; ind.style.transform = `translate(-50%, ${Math.min(90, d * 0.6)}px) rotate(${d * 2}deg)`;
+  }, { passive: true });
+  view.addEventListener('touchend', async () => {
+    if (y0 == null) return; y0 = null; const go2 = d > 110 && ind; const i = ind; ind = null;
+    if (!go2) { if (i) i.remove(); return; }
+    i.classList.add('spin'); tap('MEDIUM');
+    try { if (P.Steps && STP.enabled) mergeSteps(await P.Steps.refresh()); } catch (e) { /* ignore */ }
+    try { if (Life.weatherHere) await Life.weatherHere(true); } catch (e) { /* ignore */ }
+    try { Money.clipCheck(); } catch (e) { /* ignore */ }
+    rerenderKeepScroll(); setTimeout(() => i.remove(), 300); toast('Updated');
+  }, { passive: true });
+})();
+
 // 7.7: big, rarely-needed files load after the first screen is drawn, so the app opens faster.
 function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => res(); sc.onerror = rej; document.head.appendChild(sc); }); }
 window.exdbReady = new Promise(res => { window._exdbDone = res; });
@@ -3769,6 +3949,7 @@ function loadLeaflet() {
 }
 window.addEventListener('DOMContentLoaded', () => {
   setTimeout(loadExdb, 60);
+  setTimeout(scheduleFourPm, 2500);
   const start = S.landing && S.landing !== 'last' ? S.landing : (S.mode || 'home');
   const wantMoney = start === 'money';
   S.mode = start === 'life' ? 'life' : start === 'muscle' ? 'muscle' : 'home';

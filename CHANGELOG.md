@@ -220,3 +220,20 @@ Tested: all regression suites; every tab at 375 px and 1280 px in light and dark
 - Backup reminder after 7 days on the Home screen.
 - Faster start: exercise library and map load after the first screen.
 - Polish: line icons for money categories, darker faint text, 44–48 px tap targets, Android ripple, Undo after deleting expenses, notes, tasks and reminders, neutral #121318 dark theme.
+
+## 7.8
+- Streak record: Last streak (replaced when your next streak ends) and Best ever, with "X more days to beat it".
+- No-workout nudge at 4 PM (time adjustable), mentions your streak; skipped once you train or hit your step-workout target.
+- Calendar colours: 1 workout, 2, 3+, and step-workout days each look different, with a key.
+
+## 7.9
+- Names match: tabs and page titles (Calendar, Spends).
+- Workout finish card: streak, sets, weight lifted, muscle map of what you trained, Share. Manual gym saves get it too.
+- Swipe list rows: left deletes (with Undo), right edits an expense or ticks a task.
+- Long-press + repeats your last expense. Category you last used is remembered.
+- One calm card style (no stock photos). Streak flame grows at 3, 7 and 30 days.
+- Home: the ring that matters now (steps in the morning, water in the afternoon, money in the evening) is bigger.
+- Tap chart bars for exact values. Numbers count up and rings fill when a screen opens.
+- Confetti for new PRs and new best streak; check-mark pop on tasks and habits.
+- Bottom sheets bounce back when not dragged far enough. Haptics on toggles, steppers and errors.
+- Pull down on Today to refresh steps, weather and the copied-SMS check. Spends empty state offers Scan & pay.

@@ -845,6 +845,7 @@ const Coach = (() => {
       const skippedAll = entry.exercises.reduce((a, x) => a + (x.skipped || 0), 0);
       el2('cbody').innerHTML = `<div class="cdone"><div class="cdbig">💪</div><h2>${early ? 'Saved' : 'Workout complete'}</h2><p class="sub">${esc(w.name)} · ${fmtMins(dur)}</p>
         <div class="stats"><div class="stat"><div class="k">Sets done</div><div class="v">${sets}</div>${skippedAll ? `<div class="s">${skippedAll} skipped</div>` : ''}</div><div class="stat"><div class="k">Lifted</div><div class="v sm">${vol ? Math.round(S.unit === 'lb' ? vol * KG_LB : vol).toLocaleString() + ' ' + wUnit() : '—'}</div></div></div>
+        ${typeof finishExtras === 'function' ? finishExtras(entry) : ''}
         ${prs.length ? `<div class="prs">🏆 <b>New personal record${prs.length > 1 ? 's' : ''}</b><br>${prs.map(esc).join('<br>')}</div>` : ''}
         <div class="sect" style="justify-content:center">How did it feel?</div><div class="feel">${FEEL.map((f, i) => `<button data-f="${i + 1}" aria-label="${f.t}">${f.e}</button>`).join('')}</div>
         <button class="btn primary" data-a="close" style="margin-top:16px">Done</button></div>`;

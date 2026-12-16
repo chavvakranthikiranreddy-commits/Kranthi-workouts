@@ -1617,7 +1617,14 @@ const Life = (() => {
     return out;
   }
 
+  function deleteTask(id) {
+    const t = L.tasks.find(x => x.id === id); if (!t) return; const snap = L.tasks.slice();
+    L.tasks = L.tasks.filter(x => x.id !== id); save(); reschedule(); refresh();
+    toast(`Task deleted: ${String(t.title || '').slice(0, 30)}`, { undo: () => { L.tasks = snap; save(); reschedule(); refresh(); toast('Restored'); } });
+  }
+  function toggleTask(id) { const x = L.tasks.find(y => y.id === id); if (!x) return; x.done = !x.done; x.doneAt = Date.now(); if (x.done) { tap(); toast('Done ✓'); } save(); reschedule(); refresh(); }
   return {
+    deleteTask, toggleTask,
     agendaHtml: n => agenda(n),
     _parse: t => parseVoice(t), nightReviewHtml, nightReviewClick, syncPlaces, weatherHere, importList, datesTool, mealsTool, dates: () => L.dates, journalMoods: () => L.journal.map(j => ({ date: j.date, mood: j.mood, energy: j.energy })),
     habitsInfo: () => { const k = dkey(new Date()); return { total: L.habits.length, done: L.habits.filter(h => (h.log || {})[k]).length }; },

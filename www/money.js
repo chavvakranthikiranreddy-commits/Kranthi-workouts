@@ -501,6 +501,8 @@ const Money = (() => {
     };
     let splitCfg = d.split ? { by: d.split.by, with: d.split.with, incMe: d.split.incMe } : null;
     if (!existing && !d.catId) d.catId = guessCat(d.payee, d.upi, d.type);
+    // Remember the last category you picked when nothing better is known.
+    if (!existing && !pre.catId && d.type === 'expense' && (!d.payee || d.catId === 'other') && M.lastCat && cat(M.lastCat).id === M.lastCat) d.catId = M.lastCat;
     const suggested = d.catId;
     let group = d.type === 'income' ? 'income' : (d.catId ? cat(d.catId).group : 'needs');
     let remember = !existing;
@@ -602,6 +604,7 @@ const Money = (() => {
         d.split = d.type === 'expense' && splitCfg ? calcSplit(d.amount, splitCfg) : null;
         if (!d.split) delete d.split;
         if (d.split && d.split.by !== 'me') d.acc = null; else if (d.acc) M.lastAcc = d.acc;
+        if (!existing && d.type === 'expense' && d.catId) { M.lastCat = d.catId; M.lastTx = { amount: d.amount, payee: d.payee, catId: d.catId, note: d.note, acc: d.acc }; }
         if (d.type !== 'expense' || cat(d.catId).group !== 'savings') d.goal = null;
         const goalBefore = d.goal ? M.goals.find(g => g.id === d.goal) : null;
         const wasDone = goalBefore ? goalSaved(goalBefore) >= goalBefore.target : false;
@@ -825,7 +828,7 @@ const Money = (() => {
     const v = days.map(d => sum[d] || 0); const mx = Math.max(1, ...v); const tot = v.reduce((a, b) => a + b, 0);
     if (!tot) return '';
     return `<div class="sect"><span>Last 14 days</span><span class="sub2">${inr(Math.round(tot / 14))}/day avg</span></div>
-      <div class="block trend14" role="img" aria-label="Daily spending for the last 14 days">${v.map((x, i) => `<div><i style="height:${Math.max(3, Math.round(x / mx * 100))}%" class="${i === 13 ? 'today' : ''}"></i><small>${i % 2 === 1 ? new Date(days[i]).getDate() : ''}</small></div>`).join('')}</div>`;
+      <div class="block trend14" role="img" aria-label="Daily spending for the last 14 days">${v.map((x, i) => `<div data-tip="${new Date(days[i]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}: ${x ? inr(Math.round(x)) : 'nothing spent'}"><i style="height:${Math.max(3, Math.round(x / mx * 100))}%" class="${i === 13 ? 'today' : ''}"></i><small>${i % 2 === 1 ? new Date(days[i]).getDate() : ''}</small></div>`).join('')}</div>`;
   }
   function homeView() {
     if (!M.setup) {
@@ -893,12 +896,12 @@ const Money = (() => {
     tx.sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
     const byDay = {}; tx.forEach(t => { (byDay[t.date] = byDay[t.date] || []).push(t); });
     const total = tx.filter(t => !isIncome(t)).reduce((a, t) => a + own(t), 0);
-    view.innerHTML = topbarM('Transactions') + `<div class="page">
+    view.innerHTML = topbarM('Spends') + `<div class="page">
       ${smsNudge()}${monthBar(s)}
       <input class="search" id="txq" type="search" aria-label="Search transactions" placeholder="Search payee, category or note" value="${esc(txQuery)}">
       <div class="chips" style="margin-bottom:12px">${[['all', 'All'], ['needs', 'Needs'], ['wants', 'Wants'], ['savings', 'Savings'], ['income', 'Income']].map(([k, n]) => `<button class="chip small ${txFilter === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join('')}</div>
       <p class="hint" style="margin:0 2px 10px">${tx.length} entr${tx.length === 1 ? 'y' : 'ies'}${total ? ` · ${inr(total)} spent` : ''}</p>
-      ${Object.entries(byDay).map(([k, list]) => `<div class="sect"><span>${esc(dlabel(k))}</span><span style="text-transform:none;letter-spacing:0">${inr(list.filter(t => !isIncome(t)).reduce((a, t) => a + own(t), 0))}</span></div><div class="block" style="padding:0">${list.map(txRow).join('')}</div>`).join('') || (txFilter !== 'all' || txQuery ? `<div class="empty"><b>No matching entries</b>Nothing in ${esc(periodName(s))} matches this search or filter.<div class="btns"><button class="btn" data-a="txclear">Clear search and filters</button></div></div>` : `<div class="empty"><b>No entries in ${esc(periodName(s))}</b>Add what you spend or earn to see where your money goes.<div class="btns"><button class="btn primary" data-a="add">${ic('plus')}Add expense</button></div></div>`)}
+      ${Object.entries(byDay).map(([k, list]) => `<div class="sect"><span>${esc(dlabel(k))}</span><span style="text-transform:none;letter-spacing:0">${inr(list.filter(t => !isIncome(t)).reduce((a, t) => a + own(t), 0))}</span></div><div class="block" style="padding:0">${list.map(txRow).join('')}</div>`).join('') || (txFilter !== 'all' || txQuery ? `<div class="empty"><b>No matching entries</b>Nothing in ${esc(periodName(s))} matches this search or filter.<div class="btns"><button class="btn" data-a="txclear">Clear search and filters</button></div></div>` : `<div class="empty"><b>No entries in ${esc(periodName(s))}</b>Add what you spend or earn to see where your money goes. Paying at a shop? Use Scan & pay and it's saved for you.<div class="btns two"><button class="btn primary" data-a="add">${ic('plus')}Add expense</button><button class="btn" data-a="upipay">${ic('scan')}Scan & pay</button></div></div>`)}
     </div>`;
     const q = $('#txq', view);
     q.addEventListener('input', () => { txQuery = q.value; const pos = q.selectionStart; txnsView(); const n = $('#txq', view); n.focus(); n.setSelectionRange(pos, pos); });
@@ -2357,6 +2360,20 @@ const Money = (() => {
     async quickAdd() { if (!(await openMoney())) return; return M.setup ? entrySheet({}) : setupView(); },
     searchTx(q) { if (M.lockOn && !unlocked) return null; const k = q.toLowerCase(); return M.txns.filter(t => ((t.payee || '') + ' ' + cat(t.catId).name + ' ' + (t.note || '')).toLowerCase().includes(k)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(t => ({ id: t.id, title: t.payee || cat(t.catId).name, sub: `${dlabel(t.date)} · ${cat(t.catId).name}`, amt: (isIncome(t) ? '+' : '−') + inr(own(t), { dec: true }) })); },
     editTx(id) { return entrySheet({ id }); },
+    // Swipe left on an entry: delete with Undo.
+    deleteTx(id) {
+      const d = M.txns.find(t => t.id === id); if (!d) return;
+      const snapT = M.txns.slice(), snapB = JSON.parse(JSON.stringify(M.bills));
+      M.txns = M.txns.filter(t => t.id !== id); M.bills.forEach(bl => Object.keys(bl.paid || {}).forEach(k => { if (bl.paid[k] === id) delete bl.paid[k]; }));
+      save(); refresh(); toast(`Deleted ${inr(d.amount || 0)}${d.payee ? ' · ' + d.payee : ''}`, { undo: () => { M.txns = snapT; M.bills = snapB; save(); refresh(); toast('Restored'); } });
+    },
+    // Long-press +: add the last expense again for today.
+    lastTx() { return M.lastTx || null; },
+    repeatLast() {
+      const x = M.lastTx; if (!x) return false;
+      const t = { id: uid(), type: 'expense', amount: x.amount, payee: x.payee || '', catId: x.catId, note: x.note || '', date: dkey(new Date()), at: Date.now(), src: 'manual', acc: x.acc || pickAcc({}) };
+      M.txns.push(t); save(); refresh(); toast(`Added ${inr(x.amount)}${x.payee ? ' · ' + x.payee : ''} again`, { undo: () => { M.txns = M.txns.filter(y => y.id !== t.id); save(); refresh(); } }); return true;
+    },
     // For the Life side and the morning briefing: unpaid bills due within `days` (overdue first). Null while Money is locked.
     billsDue(days = 7) {
       if (M.lockOn && !unlocked) return null;
