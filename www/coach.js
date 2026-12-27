@@ -24,7 +24,30 @@ const Coach = (() => {
   /* ---------- templates (always editable as your own copy) ---------- */
   const T = (id, group, name, level, desc, blocks, warm = true, cool = true) => ({ id, group, name, level, desc, blocks, warm, cool, tpl: true });
   function templates() {
-    return [
+    // 8.2: Kiran's HYROX 5-day plan (3 lifting days, 2 run + conditioning days with core and lower-back work).
+    // Sled moves: reps = 12.5 m lengths. Runs and carries are timed. Weights to start: see the plan doc.
+    const HX = 'HYROX · 5-day plan';
+    const core1 = circuit('circuit', 3, 60, 15, [['Dead Bug', 10], ['Bird Dog', 16], ['Side Plank', '30s'], ['Glute Bridge', 15], ['Superman', 12]]);
+    const core2 = circuit('circuit', 2, 60, 15, [['Pallof Press', 10], ['Suitcase Carry', '40s'], ['Superman', 10], ['Side Plank', '30s'], ['Bird Dog', 16]]);
+    const hx = [
+      T('hx-a', HX, 'HYROX A · Lower strength', 'Mon', 'Heavy legs and a heavy sled. Stop each set with 2–3 good reps left. Sled reps = 12.5 m lengths.', [
+        single('Squat', { sets: 4, reps: 5, rest: 180 }), single('Romanian Deadlift', { sets: 3, reps: 8, rest: 90 }), single('Bulgarian Split Squat', { sets: 3, reps: 8, rest: 90 }),
+        single('Sled Push', { sets: 4, reps: 1, rest: 120 }), circuit('superset', 3, 45, 10, [['Dead Bug', 10], ['Side Plank', '30s']])]),
+      T('hx-r1', HX, 'HYROX Run 1 · Easy run + core', 'Tue', 'Easy run you can talk through (weeks 1–2: run 4 min, walk 1 min), 4 strides, then 12 minutes for a weak core and lower back.', [
+        single('Easy Run', { sets: 1, time: 2400, rest: 60 }), single('Run Strides', { sets: 4, time: 20, rest: 40 }), core1], false, true),
+      T('hx-b', HX, 'HYROX B · Upper + pulls', 'Wed', 'Weighted pull-ups and dips: start with body weight and add a plate once 3 clean sets are easy. Sled reps = 12.5 m lengths.', [
+        single('Bench Press', { sets: 4, reps: 6, rest: 120 }), single('Weighted Pull Ups', { sets: 4, reps: 6, rest: 120 }), single('Weighted Dips', { sets: 3, reps: 8, rest: 120 }),
+        single('Single-Arm Dumbbell Row', { sets: 3, reps: 10, rest: 60 }), single('Sled Pull', { sets: 4, reps: 1, rest: 120 }),
+        single('Farmer Carry', { sets: 4, time: 40, rest: 90 }), single('Straight-Arm Pulldown', { sets: 3, reps: 15, rest: 45 })]),
+      T('hx-c', HX, 'HYROX C · Stations', 'Thu', 'Jumps first while fresh, then the race stations: lunges (20 kg), wall balls (6 kg), burpee broad jumps, sled.', [
+        single('Broad Jump', { sets: 4, reps: 4, rest: 90 }), single('Sandbag Walking Lunge', { sets: 4, reps: 20, rest: 90 }), single('Wall Ball', { sets: 5, reps: 15, rest: 60 }),
+        single('Burpee Broad Jump', { sets: 4, reps: 6, rest: 90 }), single('Sled Push', { sets: 4, reps: 1, rest: 90 }), single('Kettlebell Swing', { sets: 3, reps: 15, rest: 60 })]),
+      T('hx-r2', HX, 'HYROX Run 2 · Compromised run + core', 'Sat', 'Run straight off each station so your legs learn to run tired. Weeks 1–4: 500 m runs; then 800 m; then 1 km. Finish with core.', [
+        single('Easy Run', { sets: 1, time: 600, rest: 60 }),
+        circuit('circuit', 1, 0, 120, [['Run 500 m', '180s'], ['Sled Push', 2], ['Run 500 m', '180s'], ['Wall Ball', 20], ['Run 500 m', '180s'], ['Sandbag Walking Lunge', 20], ['Run 500 m', '180s'], ['Farmer Carry', '60s']]),
+        core2, single('Easy Run', { sets: 1, time: 600, rest: 0 })], false, true),
+    ];
+    return [...hx,
       T('db-beg', 'Full body · Dumbbells', 'Dumbbell Full Body', 'Beginner', 'Six basics, 3 sets each. A great first gym or home routine.', [
         single('Goblet Squat', { sets: 3, reps: 10, rest: 75 }), single('Dumbbell Floor Press', { sets: 3, reps: 10, rest: 75 }), single('Single-Arm Dumbbell Row', { sets: 3, reps: 10, rest: 60 }),
         single('Dumbbell Romanian Deadlift', { sets: 3, reps: 10, rest: 75 }), single('Dumbbell Shoulder Press', { sets: 3, reps: 10, rest: 60 }), single('Plank', { sets: 3, time: 30, rest: 30 })]),
@@ -733,8 +756,9 @@ const Coach = (() => {
         </div>`;
       const ph = $('.cstage .exph', scr);
       if (ph) { ph.style.setProperty('--exd', (s.k === 'reps' ? s.rep * (Moves.get(s.name).per || 1) : 2400) + 'ms'); ph.classList.toggle('paused', !!st.pausedAt); }
-      const svg = $('svg[data-mv]', scr);
-      if (svg) st.fig = Moves.animate(svg, s.k === 'reps' ? { dur: s.rep * (Moves.get(s.name).per || 1), clock: () => elapsed() } : { clock: () => (st.pausedAt ? null : Date.now()) });
+      // 8.2: the 3D model is the demo. Keep the same viewer while the exercise stays the same (work → rest → work).
+      const host = $('.cstage [data-x3d]', scr);
+      if (host) { if (st.x3d && st.x3d.dataset.x3d === host.dataset.x3d) host.replaceWith(st.x3d); else { Moves.mount(host.parentNode); st.x3d = host; } }
       if (prevLog) wireSteppers(scr.querySelector('.clog'), (id, v) => v);
       update(true);
     }

@@ -13,17 +13,23 @@ const Ex3D = (() => {
 
   /* ---------- index: app names → 3D ids, plus muscles and mistakes of all 680 ---------- */
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  let byName = null;
+  // App names are known at once (vendor/ex3d/ex3d-map.js); the full 680-move index loads in the background.
+  let byName = new Map(Object.entries(window.EX3D_MAP || {}).map(([n, id]) => [norm(n), id]));
   function ready() {
     if (!idxP) idxP = fetch('vendor/ex3d/ex3d-index.json').then(r => r.json()).then(j => {
-      IDX = j; byName = new Map();
-      Object.entries(j.ex).forEach(([id, e]) => byName.set(norm(e.n), id));
+      IDX = j;
+      Object.entries(j.ex).forEach(([id, e]) => { const k = norm(e.n); if (!byName.has(k)) byName.set(k, id); });
       Object.entries(j.map).forEach(([n, id]) => byName.set(norm(n), id));
       return j;
     }).catch(() => { idxP = null; return null; });
     return idxP;
   }
-  const idFor = name => (byName && byName.get(norm(name))) || null;
+  const idFor = name => byName.get(norm(name)) || null;
+  // A still picture of the 3D model, rendered ahead of time, for lists and thumbnails.
+  // Stills live in one picture sheet (vendor/ex3d/posters.webp); this returns the tile for one move.
+  const POS = window.EX3D_POS || { cols: 16, rows: 1, at: {} };
+  const posterHtml = id => { const i = POS.at[id]; if (i == null) return ''; const c = i % POS.cols, r = Math.floor(i / POS.cols);
+    return `<i class="x3dsp" aria-hidden="true" style="background-size:${POS.cols * 100}% ${POS.rows * 100}%;background-position:${POS.cols > 1 ? c / (POS.cols - 1) * 100 : 0}% ${POS.rows > 1 ? r / (POS.rows - 1) * 100 : 0}%"></i>`; };
   const info = id => (IDX && IDX.ex[id]) || null;
 
   /* ---------- downloads: kept in Cache Storage so a move works offline after its first view ---------- */
@@ -63,25 +69,25 @@ const Ex3D = (() => {
   const MUS = '#FF6A3D';
 
   // Fills `box` with a 3D viewer for `nameOrId`. Disposes itself when the box is emptied or removed.
-  async function mount(box, nameOrId) {
+  async function mount(box, nameOrId, { compact = false } = {}) {
     await ready();
     const id = (IDX && IDX.ex[nameOrId]) ? nameOrId : idFor(nameOrId);
     const e = info(id);
     if (!e) { box.innerHTML = '<div class="x3d-msg">No 3D demo for this move yet.</div>'; return null; }
     let sex = pref(), speed = 1, muscle = 0, mis = null, wrong = true;
-    box.innerHTML = `<div class="x3d">
+    box.innerHTML = `<div class="x3d ${compact ? 'compact' : ''}">
       <div class="x3d-stage"><canvas aria-label="3D demo of ${esc(e.n)}. Drag to turn, pinch to zoom."></canvas>
         <div class="x3d-load"><span class="x3d-spin"></span><span>Loading 3D…</span></div>
         <div class="x3d-bar">
           <button class="x3d-b" data-x="play" aria-label="Pause">${ic('pause')}</button>
-          <span class="x3d-seg"><button data-sp="0.5" class="">0.5×</button><button data-sp="1" class="on">1×</button></span>
+          ${compact ? '' : '<span class="x3d-seg"><button data-sp="0.5" class="">0.5×</button><button data-sp="1" class="on">1×</button></span>'}
           <span class="x3d-seg"><button data-sx="male" class="${sex === 'male' ? 'on' : ''}">Man</button><button data-sx="female" class="${sex === 'female' ? 'on' : ''}">Woman</button></span>
         </div>
       </div>
-      <div class="x3d-hint">Drag to turn · pinch to zoom · tap a muscle chip to see it alone</div>
+      ${compact ? '' : `<div class="x3d-hint">Drag to turn · pinch to zoom · tap a muscle chip to see it alone</div>
       <div class="x3d-chips">${e.m.map(([n], i) => `<button class="mvchip x3d-mc" data-mu="${i + 1}">${esc(n)}</button>`).join('')}</div>
       ${e.x.length ? `<div class="x3d-mist"><div class="x3d-mh">Common mistakes</div><div class="x3d-chips">${e.x.map((x, i) => `<button class="catchip" data-mi="${i}">${esc(x[2])}</button>`).join('')}</div>
-        <div class="x3d-cmp" hidden><button class="btn sm" data-x="wrong">Show mistake</button><button class="btn sm" data-x="right">Show correct form</button></div></div>` : ''}
+        <div class="x3d-cmp" hidden><button class="btn sm" data-x="wrong">Show mistake</button><button class="btn sm" data-x="right">Show correct form</button></div></div>` : ''}`}
     </div>`;
     const cv = $('canvas', box), load = $('.x3d-load', box);
     let p = null, alive = true;
@@ -150,5 +156,5 @@ const Ex3D = (() => {
 
   // Load the small name index early so how-to sheets know straight away which moves have 3D.
   setTimeout(() => ready(), 1500);
-  return { ready, idFor, info, mount, open, browse, usage, clear: clearAll, _DATA: DATA };
+  return { ready, idFor, info, posterHtml, mount, open, browse, usage, clear: clearAll, _DATA: DATA };
 })();

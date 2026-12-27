@@ -146,7 +146,7 @@ const Yoga = (() => {
   function figure(poseId, big) {
     if (typeof Moves !== 'undefined') {
       const fig = Moves.svgFor('Y:' + (P[poseId] ? poseId : 'mountain'), { cls: 'fig yfig' });
-      return PHOTO[poseId] && Moves.photoDemo ? `<span class="exthumb anim yph ${big ? 'big' : ''}" style="--exd:3200ms">${Moves.photoDemo(PHOTO[poseId], { cls: 'raw', label: P[poseId][0], fallback: fig }).replace(/^<div class="exph raw"[^>]*>|<\/div>$/g, '')}</span>` : fig;
+      return PHOTO[poseId] && Moves.photoDemo ? `<span class="exthumb anim yph ${big ? 'big' : ''}" style="--exd:3200ms">${Moves.photoDemo(PHOTO[poseId], { cls: 'raw', label: P[poseId][0], fallback: fig }).replace(/^<div class="exph[^"]*"[^>]*>|<\/div>$/g, '')}</span>` : fig;
     }
     const p = P[poseId]; const f = F[p ? p[1] : 'mountain'] || F.mountain;
     return `<svg class="fig yfig" viewBox="0 0 120 96" aria-hidden="true"><g class="props">${f[2] || ''}</g><g class="body">${L(f[1])}<circle cx="${f[0][0]}" cy="${f[0][1]}" r="6.5"/></g></svg>`;
@@ -159,7 +159,7 @@ const Yoga = (() => {
     const ids = poseIds(r).slice(0, 5);
     return `<button class="yroutine" data-y="${t.id}"><span class="yr-top"><b>${esc(t.name)}</b><span>${Math.round(totalOf(t) / 60)} min · ${esc(t.cat)}</span></span>
       <span class="yr-desc">${esc(t.desc)}</span>
-      <span class="yr-figs">${ids.map(figure).join('')}</span></button>`;
+      <span class="yr-figs">${ids.map(id => figure(id)).join('')}</span></button>`;
   }
   function openPicker() {
     const s = sheet(`<h2>Yoga &amp; Mobility</h2><p class="sub">Follow along: the app names each pose, shows it and times the hold.</p>

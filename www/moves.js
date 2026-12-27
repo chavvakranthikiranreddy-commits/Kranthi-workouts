@@ -517,7 +517,8 @@ const Moves = (() => {
     const x = k * n; const i = Math.floor(x) % n; return mix(kf[i], kf[(i + 1) % n], ease(x - Math.floor(x)));
   }
   const GFILL = { nskin: 'n', neck: 'n', head: 'n', shirt: 'n', nsleeve: 'n', nshoe: 'n', fskin: 'f', fsleeve: 'f', fshoe: 'f', hl: 'r', shorts: 'k', nshort: 'k' };
-  function svgFor(name, { cls = '', still = null } = {}) {
+  // The still line drawing: only the last fallback, when a move has neither a 3D model nor a photo.
+  function drawFig(name, { cls = '', still = null } = {}) {
     const m = get(name), pr = prep(m), id = 'mvg' + (++uidN);
     const k = still != null ? still : (pr.kf.length === 2 ? 0.5 : 0.2);
     const D = frameD(pr, poseAt(pr, k));
@@ -549,6 +550,7 @@ const Moves = (() => {
   }
   let io = null;
   function animate(svg, opts = {}) {
+    return null; // 8.2: exercise drawings stay still; 3D models are the only moving demos.
     if (!svg || svg.__mv) return svg && svg.__mv;
     // Respect "remove animations": keep figures still unless a workout timer is driving them.
     if (!opts.clock && (typeof reduceMotion === 'function' ? reduceMotion() : window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null;
@@ -563,7 +565,9 @@ const Moves = (() => {
     if (!raf) raf = requestAnimationFrame(tick);
     return a;
   }
-  function mount(root) { $$('svg[data-mv]', root || document).forEach(s => animate(s)); }
+  function mount(root) {
+    $$('[data-x3d]:not([data-x3don])', root || document).forEach(h => { h.dataset.x3don = '1'; Ex3D.mount(h, h.dataset.x3d, { compact: !!h.dataset.x3dc }); });
+  }
   const tempo = name => { const m = get(name); return ARCH[m.arch].dur; };
 
   /* ---------- real photo demos ---------- */
@@ -577,25 +581,37 @@ const Moves = (() => {
     if (!t.dataset.web) { t.dataset.web = 1; t.src = PHOTO_WEB + t.dataset.exid + '/' + t.dataset.exi + '.jpg'; return; }
     // Neither the bundled nor the online photo loaded: show the animated figure instead of a broken image.
     const box = t.closest('.exph, .exthumb'); const n = t.dataset.exn;
-    if (box && n && !box.dataset.fell) { box.dataset.fell = 1; const holder = document.createElement('span'); holder.innerHTML = svgFor(n, { cls: box.classList.contains('exthumb') ? 'th' : 'big' }); box.replaceWith(holder.firstChild); mount(document); }
+    if (box && n && !box.dataset.fell) { box.dataset.fell = 1; const holder = document.createElement('span'); holder.innerHTML = drawFig(n, { cls: box.classList.contains('exthumb') ? 'th' : 'big' }); box.replaceWith(holder.firstChild); mount(document); }
   }, true);
-  const wantsPhoto = () => (typeof S === 'undefined' || S.demo !== 'anim');
-  // A demo: the real photos flipping between start and end position, or the animated figure.
-  function demo(name, { cls = '', anim = null, still = null } = {}) {
-    const id = photoId(name); const useAnim = anim != null ? anim : !wantsPhoto();
-    if (!id || useAnim) return svgFor(name, { cls, still });
-    const dur = Math.max(1600, Math.min(4200, (ARCH[get(name).arch] || {}).dur || 2400));
-    return `<div class="exph ${cls}" style="--exd:${dur}ms" role="img" aria-label="${esc(get(name).name)} photo demo">${imgTag(id, 0, 'a', name)}${imgTag(id, 1, 'b', name)}</div>`;
+  /* ---------- 8.2: one picture rule for the whole app ----------
+     3D model where one exists; otherwise one still photo; otherwise a still line drawing. Nothing else moves. */
+  const id3 = name => (typeof Ex3D !== 'undefined' ? Ex3D.idFor(get(name).name) || Ex3D.idFor(name) : null);
+  const has3d = name => !!id3(name);
+  // Big demo: a live 3D viewer (mounted by mount()), or a still photo, or the still drawing.
+  function demo(name, { cls = '', compact = true } = {}) {
+    if (has3d(name)) return `<div class="x3d-host ${cls}" data-x3d="${esc(get(name).name)}"${compact ? ' data-x3dc="1"' : ''}></div>`;
+    const id = photoId(name);
+    if (id) return `<div class="exph still ${cls}" role="img" aria-label="${esc(get(name).name)} photo">${imgTag(id, 0, 'a', name)}</div>`;
+    return drawFig(name, { cls, still: 0.5 });
   }
-  // Small square thumbnail: first photo, or the figure.
-  // Thumbnails play the same 2-photo animation (start pose ↔ end pose) as the big demo.
-  function thumb(name, cls = 'th') { const id = photoId(name); return id && wantsPhoto() ? `<span class="exthumb anim" style="--exd:${Math.max(1600, Math.min(4200, (ARCH[get(name).arch] || {}).dur || 2400))}ms">${imgTag(id, 0, 'a', name)}${imgTag(id, 1, 'b', name)}</span>` : svgFor(name, { cls }); }
-  // A 2-photo demo straight from a library id (used by yoga and mobility poses that map onto a library photo).
+  // Small picture for lists: the 3D model's still, or one photo, or the still drawing.
+  function thumb(name, cls = 'th') {
+    const i3 = id3(name);
+    const c = cls === 'th' ? '' : cls;
+    if (i3) { const ph = Ex3D.posterHtml(i3); if (ph) return `<span class="exthumb x3dpost ${c}">${ph}</span>`; }
+    const id = photoId(name);
+    if (id) return `<span class="exthumb ${c}">${imgTag(id, 0, '', name)}</span>`;
+    return drawFig(name, { cls, still: 0.5 });
+  }
+  // Kept for callers that ask for a "figure": same rule as thumb, or a full demo picture for big ones.
+  function figure(name, { cls = '', still = null } = {}) { return /\b(big)\b/.test(cls) ? demo(name, { cls }) : thumb(name, cls); }
+  // A still photo straight from a library id (yoga and mobility poses mapped onto a library photo).
   function photoDemo(id, { cls = '', label = '', fallback = '' } = {}) {
-    if (!id || !wantsPhoto()) return fallback;
-    return `<div class="exph ${cls}" style="--exd:3200ms" role="img" aria-label="${esc(label)} photo demo">${imgTag(id, 0, 'a', fallback ? '' : label)}${imgTag(id, 1, 'b', fallback ? '' : label)}</div>`;
+    if (!id) return fallback;
+    return `<div class="exph still ${cls}" role="img" aria-label="${esc(label)} photo">${imgTag(id, 0, 'a', fallback ? '' : label)}</div>`;
   }
-  const hasBoth = name => !!photoId(name);
+  // No more switching between photo and animation.
+  const hasBoth = () => false;
 
   /* ---------- back-friendly mode & pain flags ---------- */
   // Heavy hinges and twisting core work are swapped for options that load the lower back less.
@@ -631,16 +647,10 @@ const Moves = (() => {
   const EQN = { B: 'Barbell', D: 'Dumbbells', D1: 'One dumbbell', C: 'Cable', R: 'Band', M: 'Machine', P: 'Pull-up bar', W: 'No equipment' };
   function howTo(name, { onSwap } = {}) {
     const m = get(name);
-    const id3 = typeof Ex3D !== 'undefined' ? Ex3D.idFor(m.name) : null;
-    const wants3 = typeof S !== 'undefined' && S.demo === '3d';
-    let anim = wants3 || !wantsPhoto() || !hasBoth(m.name);
-    let mode = wants3 && id3 ? '3d' : anim ? 'anim' : 'photo';
-    const segHtml = has3 => { const b = [hasBoth(m.name) && ['photo', ic('camera') + 'Photos'], ['anim', ic('play') + 'Animated'], has3 && ['3d', ic('cube') + '3D']].filter(Boolean);
-      return b.length > 1 ? `<div class="seg demoseg">${b.map(([k, l]) => `<button data-dm="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''; };
+    const is3 = has3d(m.name);
     const steps = m.steps && m.steps.length ? m.steps : null;
     const s = sheet(`<h2>${esc(m.name)}</h2>
-      ${segHtml(!!id3)}
-      <div class="mvstage demo ${mode === '3d' ? 'is3d' : ''}" id="mvd">${mode === '3d' ? '' : demo(m.name, { cls: 'big', anim })}</div>
+      <div class="mvstage demo ${is3 ? 'is3d' : ''}" id="mvd">${demo(m.name, { cls: 'big', compact: false })}</div>
       <div class="mvchips">${musChips(m)}<span class="mvchip eq">${EQN[m.eq] || 'Equipment'}</span></div>
       ${m.lib ? '' : `<div class="cues">${m.cues.slice(0, 4).map((c, i) => `<div class="cue"><b>${i + 1}</b><span>${esc(c)}</span></div>`).join('')}</div>`}
       ${steps ? `<details class="xsteps" ${m.lib ? 'open' : ''}><summary>Step by step</summary><ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` : ''}
@@ -649,23 +659,7 @@ const Moves = (() => {
       ${safeSwap(m.name) && !isPainful(m.name) ? `<p class="hint">🛡 With back-friendly mode on, workouts use <b>${esc(safeSwap(m.name).name)}</b> instead.</p>` : ''}
       <div class="btns ${typeof Coach !== 'undefined' && Coach.hasHistory(m.name) ? 'two' : ''}">${typeof Coach !== 'undefined' && Coach.hasHistory(m.name) ? `<button class="btn" data-a="hist">${ic('chart')}My history</button>` : ''}<button class="btn" data-a="yt">${ic('play')}YouTube demos</button></div>`);
     mount(s.el);
-    if (mode === '3d') Ex3D.mount($('#mvd', s.el), m.name);
-    // The 3D name list loads a moment after start-up; add the 3D button once it is there.
-    else if (!id3 && typeof Ex3D !== 'undefined') Ex3D.ready().then(() => {
-      if (!Ex3D.idFor(m.name) || !s.el.isConnected || $('[data-dm="3d"]', s.el)) return;
-      const old = $('.demoseg', s.el), html = segHtml(true);
-      if (old) old.outerHTML = html; else $('#mvd', s.el).insertAdjacentHTML('beforebegin', html);
-    });
     s.el.addEventListener('click', e => {
-      const dm = e.target.closest('[data-dm]');
-      if (dm) {
-        mode = dm.dataset.dm; anim = mode !== 'photo';
-        if (typeof S !== 'undefined') { S.demo = mode; saveSettings(); }
-        $$('[data-dm]', s.el).forEach(x => x.classList.toggle('on', x === dm));
-        const st = $('#mvd', s.el); st.classList.toggle('is3d', mode === '3d');
-        if (mode === '3d') Ex3D.mount(st, m.name); else { st.innerHTML = demo(m.name, { cls: 'big', anim }); mount(s.el); }
-        return;
-      }
       if (e.target.closest('[data-a="yt"]')) return youtube(m.name);
       if (e.target.closest('[data-a="hist"]')) { s.close(); return setTimeout(() => Coach.history(m.name), 150); }
       const pn = e.target.closest('[data-a="pain"]'); if (pn) { const on = !isPainful(m.name); setPainful(m.name, on); $('.toggle', pn).classList.toggle('on', on); toast(on ? 'Marked as painful. It will be swapped in your workouts.' : 'Unmarked'); return; }
@@ -673,5 +667,5 @@ const Moves = (() => {
     });
   }
 
-  return { _reset: () => { LIB = null; }, photoDemo, safeSwap, isPainful, setPainful, demo, thumb, photoId, hasBoth, get, all, search, alts, svgFor, animate, mount, howTo, tempo, isKnown, poseKey, MNAME, EQN, TYPE_DEF, _ARCH: ARCH, _prep: prep };
+  return { _reset: () => { LIB = null; }, photoDemo, safeSwap, isPainful, setPainful, demo, thumb, photoId, hasBoth, has3d, get, all, search, alts, svgFor: figure, drawFig, animate, mount, howTo, tempo, isKnown, poseKey, MNAME, EQN, TYPE_DEF, _ARCH: ARCH, _prep: prep };
 })();

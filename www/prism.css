@@ -645,3 +645,14 @@ figure.art2 .arthint { color: var(--muted); }
 .about.credits .linkbtn { font-size: 12px; padding: 6px 2px; min-height: 0; }
 .lictext { white-space: pre-wrap; font-size: 11px; line-height: 1.45; color: var(--muted); background: var(--surface-2); border-radius: 12px; padding: 12px; max-height: 32vh; overflow: auto; }
 .about.credits b { font: inherit; font-weight: 600; }
+
+/* ---------- 8.2 · 3D first, still photo second, still drawing last ---------- */
+.exthumb.x3dpost { background: radial-gradient(120% 100% at 50% 30%, var(--surface-3), var(--surface-2)); border-radius: inherit; }
+.exthumb.x3dpost { display: grid; place-items: center; overflow: hidden; }
+.x3dsp { display: block; width: 100%; max-height: 100%; aspect-ratio: 5 / 4; background-image: url('vendor/ex3d/posters.webp'); background-repeat: no-repeat; }
+.feature .fart img { width: 100%; height: 100%; object-fit: contain; }
+.mvstage.sm.is3d, .mvstage.sm:has(.x3d-host) { background: none !important; padding: 0; }
+.mvstage.sm .x3d-stage { height: 220px; }
+.cstage .x3d-host { width: 100%; }
+.cstage .x3d-stage { height: min(38vh, 300px); }
+.x3d.compact { gap: 0; }

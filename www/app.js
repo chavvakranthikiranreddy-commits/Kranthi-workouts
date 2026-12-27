@@ -228,7 +228,7 @@ if (!S.v55) { S.v55 = 1; S.theme = 'light'; if (String(S.accent).toUpperCase() =
 // 7.0 Prism Flow: one cobalt colour for actions everywhere (sections are told apart by the dock and headings).
 const PRISM = '#3F51D9';
 // One source for the version: the installed APK reports its own (e.g. 7.0.23); the web preview uses this.
-const APP_VERSION = '8.1';
+const APP_VERSION = '8.2';
 let appBuild = null;
 const SECTION_COLORS = {}, SECTION_INK = {}, SECTION_TEXT = {};
 const curAccent = () => S.accent || PRISM;
@@ -311,6 +311,14 @@ const saveLog = () => { const r = DB.set('log', log); setTimeout(checkStreakReco
 const saveBody = () => DB.set('body', body);
 const savePlan = () => DB.set('plan', plan);
 const emptyPlan = () => { const p = {}; for (let d = 0; d < 7; d++) p[d] = { rest: false, items: [], remind: false, time: '06:00' }; return p; };
+// 8.2: Kiran's HYROX 5-day plan becomes the weekly plan once (the old plan is kept as 'plan_before_hyrox').
+if (!S.v82hx) {
+  S.v82hx = 1;
+  const old = DB.get('plan', null); if (old) DB.set('plan_before_hyrox', old);
+  const HXW = { 1: ['hx-a', 'HYROX A · Lower strength'], 2: ['hx-r1', 'HYROX Run 1 · Easy run + core'], 3: ['hx-b', 'HYROX B · Upper + pulls'], 4: ['hx-c', 'HYROX C · Stations'], 6: ['hx-r2', 'HYROX Run 2 · Compromised run + core'] };
+  const np = {}; for (let d = 0; d < 7; d++) { const o = (old && old[d]) || {}; const w = HXW[d]; np[d] = { rest: !w, items: w ? [{ type: 'wk', ref: w[0], name: w[1] }] : [], remind: !!o.remind, time: o.time || '06:00' }; }
+  plan = np; DB.set('plan', plan); saveSettings();
+}
 const hasPlan = () => plan && Object.values(plan).some(d => d.rest || d.items.length);
 
 /* ---------- units ---------- */
@@ -1880,9 +1888,10 @@ function itemDoneToday(it) {
   const todays = log.filter(x => x.date === k);
   if (it.type === 'gym') return todays.some(x => x.kind === 'gym');
   if (it.type === 'prog') return todays.some(x => x.prog && x.prog.key === it.key);
+  if (it.type === 'wk') return todays.some(x => x.wk === it.ref || x.title === it.name);
   return todays.some(x => x.title === it.name);
 }
-const itemIcon = t => t === 'timer' ? 'timer' : t === 'gym' || t === 'prog' ? 'dumbbell' : 'run';
+const itemIcon = t => t === 'timer' ? 'timer' : t === 'gym' || t === 'prog' || t === 'wk' ? 'dumbbell' : 'run';
 
 /* Today: greeting, Next up, rings, then cards in your own order. */
 const TODAY_CARDS = [
@@ -1933,7 +1942,7 @@ function nextUp(st, day, draft) {
     const i = day.items.findIndex(it => !itemDoneToday(it));
     if (i >= 0) {
       const it = day.items[i]; const t = it.type === 'timer' ? findTimer(it.ref) : null; const pi = it.type === 'prog' ? Program.sessionInfo(it.key) : null;
-      const sub = it.type === 'timer' ? (t ? `${Yoga.timers.some(y => y.id === it.ref) ? 'Yoga' : 'Timer'} · ${Math.round(totalOf(t) / 60)} min` : '') : it.type === 'prog' && pi ? `Week ${pi.week} of ${pi.weeks} · ${pi.n} exercises · ~${pi.min} min` : it.type === 'gym' ? 'Gym session' : 'From your weekly plan';
+      const sub = it.type === 'timer' ? (t ? `${Yoga.timers.some(y => y.id === it.ref) ? 'Yoga' : 'Timer'} · ${Math.round(totalOf(t) / 60)} min` : '') : it.type === 'prog' && pi ? `Week ${pi.week} of ${pi.weeks} · ${pi.n} exercises · ~${pi.min} min` : it.type === 'wk' ? (() => { const w = Coach.byId(it.ref); return w ? `Workout · ${w.blocks.reduce((n, b) => n + b.items.length, 0)} moves` : 'Workout not found'; })() : it.type === 'gym' ? 'Gym session' : 'From your weekly plan';
       return { tag: `Today · ${WDL[dow]}`, title: it.name, sub, btn: 'Start', act: 'pi', idx: i, icon: it.type === 'timer' ? 'timer' : 'play', more: day.items.length > 1 ? `${day.items.length - i - 1} more after this` : '' };
     }
     return { tag: 'All done', title: 'Today’s plan is complete', sub: `${st.cur}-day streak. Rest well or add a short stretch.`, btn: 'Stretch', act: 'yoga', icon: 'lotus', done: true };
@@ -1993,7 +2002,7 @@ function viewToday() {
       const done = itemDoneToday(it);
       const t = it.type === 'timer' ? findTimer(it.ref) : null;
       const pi = it.type === 'prog' ? Program.sessionInfo(it.key) : null;
-      const sub = it.type === 'timer' ? (t ? `Timer · ${fmt(totalOf(t))}` : 'Timer not found') : it.type === 'gym' ? 'Gym session · sets & reps' : it.type === 'prog' ? (pi ? `Week ${pi.week}/${pi.weeks}${pi.deload ? ' · Deload' : ''} · ${pi.n} exercises · ~${pi.min} min` : 'Program ended') : 'Activity';
+      const sub = it.type === 'timer' ? (t ? `Timer · ${fmt(totalOf(t))}` : 'Timer not found') : it.type === 'wk' ? (() => { const w = Coach.byId(it.ref); return w ? `Workout · ${w.blocks.reduce((n, b) => n + b.items.length, 0)} moves` : 'Workout not found'; })() : it.type === 'gym' ? 'Gym session · sets & reps' : it.type === 'prog' ? (pi ? `Week ${pi.week}/${pi.weeks}${pi.deload ? ' · Deload' : ''} · ${pi.n} exercises · ~${pi.min} min` : 'Program ended') : 'Activity';
       return `<div class="pitem ${done ? 'done' : ''}"><span class="pi">${ic(it.type === 'timer' && Yoga.timers.some(t => t.id === it.ref) ? 'lotus' : itemIcon(it.type))}</span><span class="pt"><b>${esc(it.name)}</b><span>${done ? 'Done today ✓' : sub}</span></span>
         <button class="go" data-pi="${i}">${done ? 'Again' : it.type === 'note' ? 'Log' : 'Start'}</button></div>`;
     }).join('');
@@ -2102,6 +2111,7 @@ function startPlanItem(it) {
   if (!it) return;
   if (it.type === 'timer') { const t = findTimer(it.ref); if (!t) { toast('That timer was deleted. Edit your plan.'); return; } return startTimer(t); }
   if (it.type === 'gym') return openGym({ title: it.name });
+  if (it.type === 'wk') { const w = Coach.byId(it.ref); if (!w) { toast('That workout was deleted. Edit your plan.'); return; } return Coach.openDetail(w); }
   if (it.type === 'prog') { if (!Program.sessionInfo(it.key)) { toast('This program has ended. Edit your plan.'); return; } return openGym({ progKey: it.key }); }
   openEntry(null, { title: it.name, cat: 'Other', date: dkey(new Date()) });
 }
@@ -3683,7 +3693,7 @@ function getStartedItems() {
     ...(modOn('money') ? [['money', 'Set up Money (salary day and budget)', M_SETUP()]] : []),
     ['steps', 'Turn on step counting', !!STP.enabled],
     ['weather', 'Add your area for weather', wx],
-    ['plan', 'Plan your workout week', !!(plan && plan.some(d => d && d.items && d.items.length))],
+    ['plan', 'Plan your workout week', !!(plan && Object.values(plan).some(d => d && d.items && d.items.length))],
     ...(modOn('life') ? [['habit', 'Add one daily habit', !!(Life.habitsInfo && Life.habitsInfo().total)]] : []),
   ];
 }

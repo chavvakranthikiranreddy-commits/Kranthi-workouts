@@ -1,5 +1,13 @@
 # Vyora changelog
 
+## 8.2 · 3D only, HYROX plan
+- Photos and animations removed across the app. Every exercise shows its 3D model; moves without one show a single still photo, and the few with neither show a still drawing. Nothing animates except the 3D models.
+- Lists and workout cards show a still picture of each 3D model (251 pictures in one sheet, vendor/ex3d/posters.webp). The how-to sheet opens straight into 3D; the live workout screen plays the 3D model and keeps it while you rest.
+- HYROX 5-day plan (Train → HYROX · 5-day plan): Lower strength (Mon), Easy run + core (Tue), Upper + weighted pull-ups and dips (Wed), Stations (Thu), Compromised run + core (Sat). Set as the weekly plan; the old plan is kept in storage as plan_before_hyrox.
+- New moves with 3D: Wall Ball, Sled Pull, Sled Push, Easy Run, Run 500 m, Run Strides, Weighted Dips, Sandbag Walking Lunge.
+- Weekly plan can now hold a saved workout and opens it on Start.
+- Fixes: Get started checklist crashed once a weekly plan existed; yoga routine cards showed oversized photos.
+
 ## 8.1 · 3D exercises
 - 3D demos from TalktoFit 3D Exercises (MIT, v2.0.0): 291 of Vyora's exercise names now open in 3D (245 different moves).
 - How-to sheet: new **3D** tab next to Photos and Animated. Drag to turn, pinch to zoom, pause, 0.5× speed, man or woman body.
