@@ -631,11 +631,16 @@ const Moves = (() => {
   const EQN = { B: 'Barbell', D: 'Dumbbells', D1: 'One dumbbell', C: 'Cable', R: 'Band', M: 'Machine', P: 'Pull-up bar', W: 'No equipment' };
   function howTo(name, { onSwap } = {}) {
     const m = get(name);
-    let anim = !wantsPhoto() || !hasBoth(m.name);
+    const id3 = typeof Ex3D !== 'undefined' ? Ex3D.idFor(m.name) : null;
+    const wants3 = typeof S !== 'undefined' && S.demo === '3d';
+    let anim = wants3 || !wantsPhoto() || !hasBoth(m.name);
+    let mode = wants3 && id3 ? '3d' : anim ? 'anim' : 'photo';
+    const segHtml = has3 => { const b = [hasBoth(m.name) && ['photo', ic('camera') + 'Photos'], ['anim', ic('play') + 'Animated'], has3 && ['3d', ic('cube') + '3D']].filter(Boolean);
+      return b.length > 1 ? `<div class="seg demoseg">${b.map(([k, l]) => `<button data-dm="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''; };
     const steps = m.steps && m.steps.length ? m.steps : null;
     const s = sheet(`<h2>${esc(m.name)}</h2>
-      ${hasBoth(m.name) ? `<div class="seg demoseg"><button data-dm="photo" class="${anim ? '' : 'on'}">${ic('camera')}Real photos</button><button data-dm="anim" class="${anim ? 'on' : ''}">${ic('play')}Animated</button></div>` : ''}
-      <div class="mvstage demo" id="mvd">${demo(m.name, { cls: 'big', anim })}</div>
+      ${segHtml(!!id3)}
+      <div class="mvstage demo ${mode === '3d' ? 'is3d' : ''}" id="mvd">${mode === '3d' ? '' : demo(m.name, { cls: 'big', anim })}</div>
       <div class="mvchips">${musChips(m)}<span class="mvchip eq">${EQN[m.eq] || 'Equipment'}</span></div>
       ${m.lib ? '' : `<div class="cues">${m.cues.slice(0, 4).map((c, i) => `<div class="cue"><b>${i + 1}</b><span>${esc(c)}</span></div>`).join('')}</div>`}
       ${steps ? `<details class="xsteps" ${m.lib ? 'open' : ''}><summary>Step by step</summary><ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` : ''}
@@ -644,9 +649,23 @@ const Moves = (() => {
       ${safeSwap(m.name) && !isPainful(m.name) ? `<p class="hint">🛡 With back-friendly mode on, workouts use <b>${esc(safeSwap(m.name).name)}</b> instead.</p>` : ''}
       <div class="btns ${typeof Coach !== 'undefined' && Coach.hasHistory(m.name) ? 'two' : ''}">${typeof Coach !== 'undefined' && Coach.hasHistory(m.name) ? `<button class="btn" data-a="hist">${ic('chart')}My history</button>` : ''}<button class="btn" data-a="yt">${ic('play')}YouTube demos</button></div>`);
     mount(s.el);
+    if (mode === '3d') Ex3D.mount($('#mvd', s.el), m.name);
+    // The 3D name list loads a moment after start-up; add the 3D button once it is there.
+    else if (!id3 && typeof Ex3D !== 'undefined') Ex3D.ready().then(() => {
+      if (!Ex3D.idFor(m.name) || !s.el.isConnected || $('[data-dm="3d"]', s.el)) return;
+      const old = $('.demoseg', s.el), html = segHtml(true);
+      if (old) old.outerHTML = html; else $('#mvd', s.el).insertAdjacentHTML('beforebegin', html);
+    });
     s.el.addEventListener('click', e => {
       const dm = e.target.closest('[data-dm]');
-      if (dm) { anim = dm.dataset.dm === 'anim'; if (typeof S !== 'undefined') { S.demo = anim ? 'anim' : 'photo'; saveSettings(); } $$('[data-dm]', s.el).forEach(x => x.classList.toggle('on', x === dm)); $('#mvd', s.el).innerHTML = demo(m.name, { cls: 'big', anim }); mount(s.el); return; }
+      if (dm) {
+        mode = dm.dataset.dm; anim = mode !== 'photo';
+        if (typeof S !== 'undefined') { S.demo = mode; saveSettings(); }
+        $$('[data-dm]', s.el).forEach(x => x.classList.toggle('on', x === dm));
+        const st = $('#mvd', s.el); st.classList.toggle('is3d', mode === '3d');
+        if (mode === '3d') Ex3D.mount(st, m.name); else { st.innerHTML = demo(m.name, { cls: 'big', anim }); mount(s.el); }
+        return;
+      }
       if (e.target.closest('[data-a="yt"]')) return youtube(m.name);
       if (e.target.closest('[data-a="hist"]')) { s.close(); return setTimeout(() => Coach.history(m.name), 150); }
       const pn = e.target.closest('[data-a="pain"]'); if (pn) { const on = !isPainful(m.name); setPainful(m.name, on); $('.toggle', pn).classList.toggle('on', on); toast(on ? 'Marked as painful. It will be swapped in your workouts.' : 'Unmarked'); return; }

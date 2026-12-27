@@ -606,3 +606,42 @@ figure.art2 .arthint { color: var(--muted); }
 .fx .btn svg { width: 18px; height: 18px; }
 @media (prefers-reduced-motion: reduce) { .anim-in .sumr .bar, .anim-in .trend14 i, .anim-in .bars .b i, .lchk.pop, .confetti { animation: none !important; } }
 :root.rm .anim-in .sumr .bar, :root.rm .anim-in .trend14 i, :root.rm .anim-in .bars .b i, :root.rm .lchk.pop { animation: none !important; }
+
+/* ---------- 8.1 · 3D exercise demos ---------- */
+.mvstage.demo.is3d { background: none !important; border: 0; padding: 0; min-height: 0; }
+.x3d { display: flex; flex-direction: column; gap: 10px; }
+.x3d-stage { position: relative; height: min(46vh, 380px); border-radius: var(--pf-radius-card, 22px); overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 20%, var(--surface-3), var(--surface-2)); border: 1px solid var(--card-line); touch-action: none; }
+.x3d-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.x3d-load { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--muted); font-size: 14px; }
+.x3d-load[hidden] { display: none; }
+.x3d-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: x3dspin .8s linear infinite; }
+@keyframes x3dspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .x3d-spin { animation-duration: 2.4s; } }
+.x3d-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; pointer-events: none; }
+.x3d-bar > * { pointer-events: auto; }
+.x3d-b { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--card-line); background: var(--nav); color: var(--text); display: grid; place-items: center;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.x3d-b svg { width: 18px; height: 18px; }
+.x3d-seg { display: flex; padding: 3px; border-radius: 22px; background: var(--nav); border: 1px solid var(--card-line); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.x3d-seg button { min-width: 44px; height: 38px; padding: 0 10px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font: 600 13px var(--body); }
+.x3d-seg button.on { background: var(--accent); color: var(--accent-ink, #fff); }
+.x3d-hint { font-size: 12px; color: var(--faint); text-align: center; }
+.x3d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.x3d-chips button { min-height: 36px; cursor: pointer; }
+.x3d .x3d-mc.on { background: #FF6A3D !important; color: #fff !important; border-color: #FF6A3D !important; }
+.x3d-mist { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.x3d-mh { font: 600 13px var(--body); color: var(--muted); }
+.x3d-mist .catchip.on { background: rgba(255, 36, 23, .16); border-color: rgba(255, 36, 23, .5); color: var(--text); }
+.x3d-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.x3d-cmp[hidden] { display: none; }
+.x3d-msg { padding: 24px; text-align: center; color: var(--muted); }
+.x3d-list { display: flex; flex-direction: column; margin-top: 10px; }
+.x3d-row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.x3d-row b { flex: 1; font-weight: 600; font-size: 15px; }
+.x3d-row small { color: var(--faint); font-size: 12px; max-width: 42%; text-align: right; }
+.x3d-row .chev { width: 16px; height: 16px; color: var(--faint); flex: none; }
+.about.credits { font-size: 12px; line-height: 1.5; margin-top: 8px; }
+.about.credits .linkbtn { font-size: 12px; padding: 6px 2px; min-height: 0; }
+.lictext { white-space: pre-wrap; font-size: 11px; line-height: 1.45; color: var(--muted); background: var(--surface-2); border-radius: 12px; padding: 12px; max-height: 32vh; overflow: auto; }
+.about.credits b { font: inherit; font-weight: 600; }

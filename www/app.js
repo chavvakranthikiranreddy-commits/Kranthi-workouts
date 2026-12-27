@@ -62,6 +62,7 @@ const I = {
   chevD: '<path d="M5 9l7 7 7-7"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>',
   pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   next: '<path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M18.5 5v14"/>',
   prev: '<path d="M19 5L9 12l10 7z" fill="currentColor"/><path d="M5.5 5v14"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>',
@@ -227,7 +228,7 @@ if (!S.v55) { S.v55 = 1; S.theme = 'light'; if (String(S.accent).toUpperCase() =
 // 7.0 Prism Flow: one cobalt colour for actions everywhere (sections are told apart by the dock and headings).
 const PRISM = '#3F51D9';
 // One source for the version: the installed APK reports its own (e.g. 7.0.23); the web preview uses this.
-const APP_VERSION = '7.9';
+const APP_VERSION = '8.1';
 let appBuild = null;
 const SECTION_COLORS = {}, SECTION_INK = {}, SECTION_TEXT = {};
 const curAccent = () => S.accent || PRISM;
@@ -239,6 +240,9 @@ if (!S.v70) {
 }
 // Reduced motion: when the phone asks for it, or the app's Motion setting says Reduce.
 const reduceMotion = () => S.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 8.0 Glow: smoky dark glass over soft coloured light becomes the new look once (Light and Dark stay in Settings).
+if (!S.v80) { S.v80 = 1; S.theme = 'glow'; saveSettings(); }
+const isGlow = () => S.theme === 'glow';
 const isDark = () => (S.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : S.theme !== 'light');
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') applyTheme(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => applyTheme()); } catch (e) { /* old WebView */ }
 if (!S.v61) { S.v61 = 1; if (['#2F6BFF', '#00E5FF'].includes(String(S.accent).toUpperCase())) S.accent = '#0891B2'; saveSettings(); }
@@ -326,12 +330,14 @@ function applyTheme() {
   const root = document.documentElement;
   const light = !isDark();
   root.dataset.theme = light ? 'light' : 'dark';
+  root.dataset.glow = isGlow() ? '1' : '';
   root.classList.toggle('rm', reduceMotion());
   // Cobalt is too dark on the dark canvas, so dark mode uses the light cobalt with dark text on filled buttons.
   let acc = curAccent(); root.dataset.mode = S.mode || 'home';
-  if (!light && acc.toUpperCase() === PRISM) acc = '#B5BFFF';
+  if (isGlow() && acc.toUpperCase() === PRISM) acc = '#E4E6F2'; // Glow: soft silver light, like the Vyora mark
+  else if (!light && acc.toUpperCase() === PRISM) acc = '#B5BFFF';
   const rgb = hexRgb(acc); const [r, g, b] = rgb;
-  const ink = acc === '#B5BFFF' ? '#17215D' : (lum(rgb) > 0.4 ? '#071114' : '#FFFFFF');
+  const ink = acc === '#E4E6F2' ? '#14151B' : acc === '#B5BFFF' ? '#17215D' : (lum(rgb) > 0.4 ? '#071114' : '#FFFFFF');
   // On a light background, bright accents need darkening to stay readable as text.
   let text = acc;
   if (light && acc.toUpperCase() === PRISM) text = PRISM;
@@ -343,7 +349,7 @@ function applyTheme() {
   root.style.setProperty('--accent-line', `rgba(${r},${g},${b},.35)`);
   root.style.setProperty('--accent-glow', `rgba(${r},${g},${b},${light ? .07 : .2})`); // soft, diffuse: under 0.08 in light mode
   PHASE.stopwatch = S.accent; PHASE.done = S.accent;
-  const meta = $('meta[name="theme-color"]'); if (meta) meta.content = light ? '#F4F6FC' : '#101526';
+  const meta = $('meta[name="theme-color"]'); if (meta) meta.content = light ? '#F4F6FC' : isGlow() ? '#08090D' : '#101526';
   try { const SB = Cap && Cap.Plugins && Cap.Plugins.SystemBars; if (isNative && SB) SB.setStyle({ style: light ? 'LIGHT' : 'DARK' }).catch(() => {}); } catch (e) { /* ignore */ }
 }
 applyTheme();
@@ -837,7 +843,7 @@ function sheet(inner, { center = false, onClose } = {}) {
   bd.addEventListener('click', e => { if (e.target === bd) close(); });
   // Drag the sheet down from its top to close it.
   if (!center) { let y0 = null, dy = 0;
-    sh.addEventListener('touchstart', e => { if (sh.scrollTop > 0 || e.target.closest('input,textarea,select,.daygrid,.chartwrap')) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
+    sh.addEventListener('touchstart', e => { if (sh.scrollTop > 0 || e.target.closest('input,textarea,select,.daygrid,.chartwrap,.x3d-stage')) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
     sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 0) sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
     sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = reduce ? '' : 'transform .32s cubic-bezier(.34,1.56,.64,1)'; if (dy > 110) close(); else { sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; }, 340); } y0 = null; }, { passive: true }); }
   layer.appendChild(bd);
@@ -3512,7 +3518,7 @@ function viewSettings() {
     <div class="sect">Appearance</div>
     <div class="block">
       <div class="set-row" style="padding-bottom:10px"><span class="st"><div class="t">Theme</div></span></div>
-      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as phone']].map(([k, n]) => `<button class="${(S.theme || 'light') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
+      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['glow', 'Glow'], ['light', 'Light'], ['dark', 'Dark'], ['system', 'Phone']].map(([k, n]) => `<button class="${(S.theme || 'light') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
       <div class="set-row" style="padding:6px 16px 10px;border-top:1px solid var(--line)"><span class="st"><div class="t">Motion</div><div class="s">${matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Your phone asks for less motion, so animations are kept to a minimum.' : 'Reduce turns off sliding, zooming and moving figures.'}</div></span></div>
       <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['system', 'Follow phone'], ['reduce', 'Reduce']].map(([k, n]) => `<button class="${(S.motion || 'system') === k ? 'on' : ''}" data-motion="${k}">${n}</button>`).join('')}</div></div>
       <div class="set-row" style="padding:6px 16px 10px;border-top:1px solid var(--line)"><span class="st"><div class="t">Action colour</div><div class="s">Buttons and highlights across the app. Prism cobalt is the standard.</div></span></div>
@@ -3608,6 +3614,7 @@ function viewSettings() {
       <button class="set-row" data-a="restore"><span class="st"><div class="t">Restore from backup</div><div class="s">Pick a backup file. You can merge or replace.</div></span>${ic('download')}</button>
     </div>
     <div class="about"><img class="brandlogo" alt="Vyora" src="brand/vyora-logo-dark.png"><br><span id="appver">Version ${APP_VERSION}</span> · Personal edition<br>${timers.length} timers · ${log.length} workouts · ${body.length} weigh-ins</div>
+    <div class="about credits"><b>3D exercises</b>: TalktoFit 3D Exercises by Mustafa Cihat Aykaş (MIT). Gym machines: gym3d by devteamdrew (MIT). <button class="linkbtn" data-a="lic3d">Licences</button> · <button class="linkbtn" data-a="clr3d">Clear 3D downloads</button></div>
   </div>`;
   (async () => { try { if (!appBuild && P.App && P.App.getInfo) appBuild = await P.App.getInfo(); const v = $('#appver'); if (v && appBuild) v.textContent = `Version ${appBuild.version} (build ${appBuild.build})`; } catch (e) { /* web preview */ } })();
   view.querySelector('.page').addEventListener('click', async e => {
@@ -3618,6 +3625,11 @@ function viewSettings() {
       if (k === 'notifDetails') { Life.refresh && Life.reschedule && Life.reschedule(); Money.rescheduleBills && Money.rescheduleBills(); }
       return;
     }
+    if (b.dataset.a === 'lic3d') {
+      const [a, g] = await Promise.all(['vendor/ex3d/TALKTOFIT-LICENSE.txt', 'vendor/ex3d/gym3d-LICENSE.txt'].map(u => fetch(u).then(r => r.text()).catch(() => '')));
+      sheet(`<h2>3D exercise licences</h2><p class="hint">TalktoFit 3D Exercises · github.com/cihataykas/talktofit-3d-exercises</p><pre class="lictext">${esc(a)}</pre><p class="hint">gym3d · github.com/devteamdrew/gym3d</p><pre class="lictext">${esc(g)}</pre>`); return;
+    }
+    if (b.dataset.a === 'clr3d') { const u = await Ex3D.usage(); await Ex3D.clear(); toast(u.n ? `Removed ${u.n} downloaded 3D moves` : 'No 3D downloads to remove'); return; }
     if (b.dataset.motion) { S.motion = b.dataset.motion; saveSettings(); applyTheme(); return rerenderKeepScroll(); }
     if (b.dataset.landing) { S.landing = b.dataset.landing; saveSettings(); return rerenderKeepScroll(); }
     if (b.dataset.acc) { S.accent = b.dataset.acc; saveSettings(); applyTheme(); return rerenderKeepScroll(); }

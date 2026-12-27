@@ -1,0 +1,93 @@
+/* ==========================================================================
+   Vyora 8.0 · Glow design layer
+   Smoky dark glass over soft coloured light (OriginOS 7-style light & shadow).
+   Active when <html data-glow="1"> (Settings → Theme → Glow). Loaded after prism.css.
+   ========================================================================== */
+@font-face { font-family: 'Outfit'; src: url('fonts/outfit-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/outfit-700.woff2') format('woff2'); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/outfit-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+
+/* ---------- 1. Tokens ---------- */
+:root[data-glow="1"] {
+  --bg: #08090D;
+  --surface: rgba(30, 32, 41, .62); --surface-2: rgba(255, 255, 255, .07); --surface-3: rgba(255, 255, 255, .12);
+  --line: rgba(255, 255, 255, .09); --card-line: rgba(255, 255, 255, .11);
+  --text: #F3F4F8; --muted: #BABECA; --faint: #979CAA; --nav: rgba(24, 26, 33, .72);
+  --violet: #C9BEF2; --violet-soft: rgba(150, 130, 230, .16);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 18px 40px rgba(0, 0, 0, .42);
+  --chart-grid: rgba(255, 255, 255, .07);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .14);
+  --pf-radius-feature: 30px; --pf-radius-card: 26px; --pf-radius-field: 16px; --pf-radius-sheet: 32px; --radius: 26px;
+  --pf-grad: linear-gradient(135deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05));
+  --display: 'Outfit', 'Inter', system-ui, sans-serif;
+  --title: 'Outfit', 'Inter', system-ui, sans-serif;
+}
+
+/* ---------- 2. The light behind the glass ---------- */
+:root[data-glow="1"] { background: #08090D; }
+:root[data-glow="1"] body { background: transparent; }
+:root[data-glow="1"] body::before {
+  content: ''; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42% 30% at 8% 4%, rgba(84, 88, 190, .34), transparent 70%),
+    radial-gradient(38% 28% at 100% 42%, rgba(46, 124, 143, .26), transparent 70%),
+    radial-gradient(46% 30% at 28% 102%, rgba(122, 74, 99, .26), transparent 70%);
+}
+:root[data-glow="1"] #app, :root[data-glow="1"] #view { background: transparent; }
+:root[data-glow="1"] #modebar.phead, :root[data-glow="1"] #ctx { background: transparent; }
+
+/* ---------- 3. Glass surfaces ---------- */
+:root[data-glow="1"] :is(.card, .tcard, .block, .stat, .cal, .entry, .week, .plan-card, .qa, .nudge, .gym-clock, .ex, .dayblock, .heat-wrap,
+  .chart-card, .meas, .steps-card, .daysteps, .qopt, .prog-head, .prog-cta, .moneychip, .mhero, .acc, .wkcard, .wkwarm, .clog, .trings,
+  .lclock, .habchip, .ncard, .lcard, .alarm, .calcd, .lbrief, .doccard, .docinfo, .monthbar, .htile, .sumcard, .gstart, .scanplan,
+  .sessbar, .safe, .run-bottom, .bedcard > div, .wxhours > div, .tools button) {
+  background: var(--surface); border-color: var(--card-line); box-shadow: var(--shadow);
+}
+:root[data-glow="1"] :is(.block, .tcard, .card, .chart-card, .mhero, .wkcard, .lcard, .htile, .sumcard, .gstart, .steps-card, .plan-card, .lbrief) { border-radius: var(--pf-radius-card); }
+:root[data-glow="1"] .mhero { background: linear-gradient(160deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04)); border: 1px solid rgba(255, 255, 255, .14); }
+
+/* Fields, chips, segments: quiet frosted wells */
+:root[data-glow="1"] :is(.field, .search, .amt, select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=range])) { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); color: var(--text); }
+:root[data-glow="1"] :is(.chip, .catchip, .mvchip) { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .1); }
+:root[data-glow="1"] :is(.chip.on, .catchip.on) { background: rgba(255, 255, 255, .18); color: #FFFFFF; border-color: rgba(255, 255, 255, .3); }
+:root[data-glow="1"] .seg, :root[data-glow="1"] .modeseg { background: rgba(255, 255, 255, .06) !important; border-color: rgba(255, 255, 255, .08); }
+:root[data-glow="1"] .seg button.on { background: rgba(255, 255, 255, .16); color: #FFFFFF; box-shadow: var(--glass-hi); }
+:root[data-glow="1"] .ct { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); }
+:root[data-glow="1"] .ct.on { background: rgba(255, 255, 255, .16); color: #FFFFFF; border-color: rgba(255, 255, 255, .26); box-shadow: var(--glass-hi); }
+
+/* ---------- 4. Header, floating dock, sheets ---------- */
+:root[data-glow="1"] .phead .mbtn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .12); color: var(--text); box-shadow: var(--glass-hi); }
+:root[data-glow="1"] .phead .brand { color: #E9EAF2; }
+:root[data-glow="1"] .dock {
+  background: var(--nav); border: 1px solid rgba(255, 255, 255, .12); border-radius: 34px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 16px 40px rgba(0, 0, 0, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
+}
+:root[data-glow="1"] .dkpill { background: rgba(255, 255, 255, .16); border-radius: 28px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); }
+:root[data-glow="1"] .dk { color: #A9AEBB; }
+:root[data-glow="1"] .dk.on { color: #FFFFFF; }
+:root[data-glow="1"] .sheet {
+  background: rgba(22, 24, 31, .9); border: 1px solid rgba(255, 255, 255, .1); border-bottom: 0;
+  border-radius: var(--pf-radius-sheet) var(--pf-radius-sheet) 0 0;
+  -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 -20px 50px rgba(0, 0, 0, .5);
+}
+:root[data-glow="1"] .backdrop.center .sheet { border-radius: var(--pf-radius-sheet); border-bottom: 1px solid rgba(255, 255, 255, .1); }
+:root[data-glow="1"] .backdrop { background: rgba(3, 4, 8, .55); }
+:root[data-glow="1"] .sheet .grab { background: rgba(255, 255, 255, .22); }
+
+/* ---------- 5. Actions: the accent is a soft silver light ---------- */
+:root[data-glow="1"] :is(.btn.primary, .ctxbtn, .sessgo, .round-btn.accent) { box-shadow: 0 0 22px var(--accent-glow), 0 12px 28px rgba(0, 0, 0, .4); }
+:root[data-glow="1"] .btn:not(.primary) { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .12); }
+:root[data-glow="1"] .toggle { background: rgba(255, 255, 255, .16); }
+:root[data-glow="1"] .htile.steps .bar { filter: drop-shadow(0 0 6px var(--accent-glow)); }
+
+/* ---------- 6. Type: Outfit for headings and big numbers ---------- */
+:root[data-glow="1"] :is(h1, h2, .topbar h1, .sheet h2, .big, .mhero .big, .htile b, .safe b, .stat .v, .hv b, .cdbig, .run-digits, .bigclock b, .run-stat .v) { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+:root[data-glow="1"] :is(.big, .mhero .big) { font-weight: 800; }
+:root[data-glow="1"] .sheet h2 { font-weight: 700; letter-spacing: -.01em; }
+
+/* Lighter, softer devices on lower-end phones: drop the blur, keep the glass colours. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glow="1"] :is(.dock, .sheet) { -webkit-backdrop-filter: none; backdrop-filter: none; background: #16181F; }
+}

@@ -137,6 +137,7 @@ const Coach = (() => {
     const groups = {}; tpls().forEach(t => { (groups[t.group] = groups[t.group] || []).push(t); });
     return `<div class="wkactions"><button class="btn primary" data-wa="new">${ic('plus')}Create workout</button><button class="btn" data-wa="import">${ic('download')}Import</button></div>
       <button class="scanplan" data-wa="scan"><span>${ic('camera')}</span><span class="wkt"><b>Scan a workout plan</b><span>Photo, screenshot or PDF. Vyora reads the exercises, sets and reps.</span></span>${ic('chevR', 'chev')}</button>
+      <button class="scanplan" data-wa="lib3d"><span>${ic('cube')}</span><span class="wkt"><b>3D exercise library</b><span>680 moves in 3D. Turn the body, see the muscles and common mistakes.</span></span>${ic('chevR', 'chev')}</button>
       <div class="sect">My workouts</div>
       ${mine.length ? mine.map(card).join('') : `<div class="empty" style="padding:18px 10px"><b>Build your own</b>Type exercise names like "squat, push-ups, curl" and the app fills in sets, reps and rest. Or open a template below and tap Customise.</div>`}
       ${Object.entries(groups).map(([g, list]) => `<div class="sect">${esc(g)}</div>${list.map(card).join('')}`).join('')}
@@ -149,6 +150,7 @@ const Coach = (() => {
     if (a.dataset.wa === 'new') return openBuilder(null);
     if (a.dataset.wa === 'import') return importSheet();
     if (a.dataset.wa === 'scan') return PlanScan.open();
+    if (a.dataset.wa === 'lib3d') return Ex3D.browse();
     if (a.dataset.wa === 'yoga') return Yoga.openPicker();
     return true;
   }

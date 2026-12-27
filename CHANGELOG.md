@@ -1,5 +1,19 @@
 # Vyora changelog
 
+## 8.1 · 3D exercises
+- 3D demos from TalktoFit 3D Exercises (MIT, v2.0.0): 291 of Vyora's exercise names now open in 3D (245 different moves).
+- How-to sheet: new **3D** tab next to Photos and Animated. Drag to turn, pinch to zoom, pause, 0.5× speed, man or woman body.
+- Tap a muscle chip to see that muscle alone; tap a common mistake to see the wrong form marked in red, then flip to the correct form.
+- Train → 3D exercise library: search and open all 680 moves.
+- Each move's files (about 0.2–0.5 MB) download the first time it is opened and are kept, so it works offline after that. Settings → Your data → Clear 3D downloads.
+- Licences: Settings → Your data → Licences (TalktoFit 3D Exercises and gym3d, both MIT).
+
+## 8.0 · Glow
+- New default look, Glow: smoky dark glass cards over soft indigo, teal and plum light (OriginOS 7-style light & shadow).
+- Floating glass dock, glass header buttons and frosted bottom sheets; soft silver action colour that matches the Vyora mark.
+- Outfit font for headings and big numbers (SIL Open Font License, fonts/OUTFIT-OFL.txt).
+- Settings → Appearance → Theme now has Glow, Light, Dark and Phone. Your data is unchanged.
+
 ## 7.0 (Prism Flow redesign, monthly salary, always-on steps)
 
 ### New look and navigation (Prism Flow handoff)
