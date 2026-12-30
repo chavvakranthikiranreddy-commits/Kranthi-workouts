@@ -1,10 +1,12 @@
 {
   "name": "kranthi-workouts",
-  "version": "1.0.0",
+  "version": "9.0.0",
   "private": true,
-  "description": "Vyora - personal fitness, money and life app",
+  "description": "Vyora - personal money and daily life app",
   "scripts": {
-    "sync": "npx cap sync android"
+    "sync": "npx cap sync android",
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node scripts/check-syntax.mjs"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "8.0.1",

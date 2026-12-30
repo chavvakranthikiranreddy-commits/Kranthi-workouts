@@ -1627,6 +1627,7 @@ const Life = (() => {
     deleteTask, toggleTask,
     agendaHtml: n => agenda(n),
     _parse: t => parseVoice(t), nightReviewHtml, nightReviewClick, syncPlaces, weatherHere, importList, datesTool, mealsTool, dates: () => L.dates, journalMoods: () => L.journal.map(j => ({ date: j.date, mood: j.mood, energy: j.energy })),
+    habitsHtml: () => habitsMini(),
     habitsInfo: () => { const k = dkey(new Date()); return { total: L.habits.length, done: L.habits.filter(h => (h.log || {})[k]).length }; },
     openTasks: seg => { taskSeg = seg || 'todo'; go('l-tasks'); },
     openAdd: k => add(k),

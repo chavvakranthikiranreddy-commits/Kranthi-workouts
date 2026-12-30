@@ -159,7 +159,7 @@ const Coach = (() => {
   function listHtml() {
     const groups = {}; tpls().forEach(t => { (groups[t.group] = groups[t.group] || []).push(t); });
     return `<div class="wkactions"><button class="btn primary" data-wa="new">${ic('plus')}Create workout</button><button class="btn" data-wa="import">${ic('download')}Import</button></div>
-      <button class="scanplan" data-wa="scan"><span>${ic('camera')}</span><span class="wkt"><b>Scan a workout plan</b><span>Photo, screenshot or PDF. Vyora reads the exercises, sets and reps.</span></span>${ic('chevR', 'chev')}</button>
+      <button class="scanplan" data-wa="scan"><span>${ic('camera')}</span><span class="wkt"><b>Scan a workout plan</b><span>Photo, screenshot or PDF. ${APP_NAME} reads the exercises, sets and reps.</span></span>${ic('chevR', 'chev')}</button>
       <button class="scanplan" data-wa="lib3d"><span>${ic('cube')}</span><span class="wkt"><b>3D exercise library</b><span>680 moves in 3D. Turn the body, see the muscles and common mistakes.</span></span>${ic('chevR', 'chev')}</button>
       <div class="sect">My workouts</div>
       ${mine.length ? mine.map(card).join('') : `<div class="empty" style="padding:18px 10px"><b>Build your own</b>Type exercise names like "squat, push-ups, curl" and the app fills in sets, reps and rest. Or open a template below and tap Customise.</div>`}
@@ -402,7 +402,7 @@ const Coach = (() => {
   }
   async function share(w) {
     const lines = w.blocks.map(b => b.kind === 'single' ? `• ${b.items[0].name} – ${blockTxt(b)}` : `• ${b.kind === 'superset' ? 'Superset' : 'Circuit'} ×${b.rounds}: ${b.items.map(i => `${i.name} (${i.time ? i.time + 's' : i.reps})`).join(', ')}`);
-    const text = `💪 ${w.name}\n${lines.join('\n')}\n\nOpen Vyora → Timers → Workouts → Import, and paste this code:\n${encode(w)}`;
+    const text = `💪 ${w.name}\n${lines.join('\n')}\n\nOpen ${APP_NAME} → Timers → Workouts → Import, and paste this code:\n${encode(w)}`;
     try { if (P.Share) await P.Share.share({ title: w.name, text, dialogTitle: 'Share workout' }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied. Paste it in a chat.'); } } catch (e) { /* cancelled */ }
   }
   function importSheet() {
@@ -532,7 +532,7 @@ const Coach = (() => {
     }
     const fileToDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
     function open() {
-      const s = sheet(`<h2>Scan a workout plan</h2><p class="sub">Pick a photo, screenshot or PDF of a plan from your trainer, a website or a book. Vyora reads each exercise with its sets, reps, time, weight and rest. Nothing leaves your phone.</p>
+      const s = sheet(`<h2>Scan a workout plan</h2><p class="sub">Pick a photo, screenshot or PDF of a plan from your trainer, a website or a book. ${APP_NAME} reads each exercise with its sets, reps, time, weight and rest. Nothing leaves your phone.</p>
         <div class="btns two"><button class="btn primary" data-a="img">${ic('camera')}Photo or screenshot</button><button class="btn" data-a="pdf">${ic('file')}PDF</button></div>
         <button class="btn ghost" data-a="txt" style="width:100%;margin-top:8px">Paste the plan as text</button>
         <p class="hint" id="psst" aria-live="polite"></p>
@@ -741,7 +741,7 @@ const Coach = (() => {
       const logIt = prevLog ? steps.find(x => x.ref && x.ref.bi === lastRef.bi && x.ref.ii === lastRef.ii && x.ref.r === lastRef.r) : null;
       el2('cphase').textContent = s.phase || (s.k === 'rest' ? s.label : s.k === 'ready' ? s.label : s.kind === 'drop' ? `Drop set ${s.drop}` : s.kind && s.kind !== 'single' ? (s.kind === 'superset' ? 'Superset' : 'Circuit') : w.name);
       el2('cbody').innerHTML = `
-        <div class="cstage ${isWork ? 'work' : 'rest'} ${st.pausedAt ? 'paused' : ''}"><span class="cpaused" aria-live="polite">${st.pausedAt ? 'Paused' : ''}</span>${Moves.demo(showName, { cls: 'big' })}${Moves.hasBoth(showName) ? `<button class="demosw" data-a="demo">${ic(S.demo === 'anim' ? 'camera' : 'play')}${S.demo === 'anim' ? 'Photos' : 'Animated'}</button>` : ''}</div>
+        <div class="cstage ${isWork ? 'work' : 'rest'} ${st.pausedAt ? 'paused' : ''} ${st.big3d ? 'z' : ''}"><span class="cpaused" aria-live="polite">${st.pausedAt ? 'Paused' : ''}</span>${Moves.demo(showName, { cls: 'big' })}${Moves.has3d && Moves.has3d(showName) ? `<button class="x3dzoom" data-a="zoom3d" aria-label="${st.big3d ? 'Smaller 3D model' : 'Bigger 3D model'}" aria-pressed="${!!st.big3d}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}${Moves.hasBoth(showName) ? `<button class="demosw" data-a="demo">${ic(S.demo === 'anim' ? 'camera' : 'play')}${S.demo === 'anim' ? 'Photos' : 'Animated'}</button>` : ''}</div>
         <div class="cinfo">
           ${!isWork ? `<div class="clabel">${esc(s.k === 'ready' ? 'Get ready' : s.label)}${s.setLabel ? ` · ${esc(s.setLabel)}` : ''}</div><div class="cname sm">${s.k === 'rest' ? 'Next: ' : ''}${esc(showName || '')}</div>` : `<div class="cname">${esc(s.name)}</div><div class="clabel">${s.idx ? esc(s.idx) : s.kind === 'drop' ? `Drop set ${s.drop} · as many good reps as you can` : s.sets ? `${s.kind === 'single' ? 'Set' : 'Round'} ${s.set} of ${s.sets}` : ''}${it && it.w ? ` · ${wOut(it.w)} ${wUnit()}` : ''}</div>`}
           <div class="cbig" id="cbig"></div>
@@ -908,6 +908,7 @@ const Coach = (() => {
         case 'plus': { const s = cur(); s.dur += 15000; if (!s.quick) restAlarm(s.dur - elapsed(), s.next); return update(true); }
         case 'demo': { S.demo = S.demo === 'anim' ? 'photo' : 'anim'; saveSettings(); return render(); }
         case 'hurt': return hurt();
+        case 'zoom3d': { st.big3d = !st.big3d; const cs = $('.cstage', scr); if (cs) cs.classList.toggle('z', st.big3d); b.setAttribute('aria-pressed', String(st.big3d)); b.setAttribute('aria-label', st.big3d ? 'Smaller 3D model' : 'Bigger 3D model'); break; }
         case 'busy': {
           const s = cur(); const isWork = s.k === 'reps' || s.k === 'time'; const from = isWork || s.k === 'ready' ? s.name : s.next; const it = isWork ? s.it : s.nextIt;
           const swapTo = to => {
@@ -938,7 +939,7 @@ const Coach = (() => {
 
   return {
     scanPlan: () => (window.exdbReady || Promise.resolve()).then(() => PlanScan.open()), _parsePlan: l => PlanScan.parse(l),
-    byId: findW, listHtml, handleList, openDetail, openBuilder, play, importSheet, templates: tpls, decode, encode, get mine() { return mine; },
+    byId: findW, estSec, listHtml, handleList, openDetail, openBuilder, play, importSheet, templates: tpls, decode, encode, get mine() { return mine; },
     set mine(v) { mine = Array.isArray(v) ? v : []; saveMine(); }, buildSteps, _suggest: suggest, history, hasHistory, pendingSession, offerResume,
   };
 })();

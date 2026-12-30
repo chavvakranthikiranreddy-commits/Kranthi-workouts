@@ -656,3 +656,13 @@ figure.art2 .arthint { color: var(--muted); }
 .cstage .x3d-host { width: 100%; }
 .cstage .x3d-stage { height: min(38vh, 300px); }
 .x3d.compact { gap: 0; }
+
+/* ---------- 8.3 · run laps, finish rating ---------- */
+.btns.three { grid-template-columns: 1fr 1fr 1.3fr; }
+.rlap { margin: 6px 0 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); font-size: 14px; line-height: 1.45; color: var(--text); }
+.fxrpe { display: flex; flex-direction: column; gap: 8px; align-items: center; margin: 12px 0; }
+.fxrpe > span { font-weight: 600; }
+.fxrpe > div { display: flex; gap: 8px; }
+.fxrpe button { width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 17px var(--display, inherit); cursor: pointer; }
+.fxrpe button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fxrpe small { font-size: 12px; color: var(--muted); }

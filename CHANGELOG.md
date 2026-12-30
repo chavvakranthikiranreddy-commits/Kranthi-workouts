@@ -1,5 +1,27 @@
 # Vyora changelog
 
+## 9.0 · Money + Life only, new design
+- Fitness has moved to RepRise. Vyora now has Home, Money, Life and Profile (plus the + quick-add button). Your fitness history stays in Vyora's storage and backups, so nothing is lost and RepRise can import it.
+- New Home: safe to spend today, month budget with a pace marker, days to payday, spent today, this week, bills due, tasks today, today's agenda (reminders, tasks, medicines, bills), habits, bills this week with Mark paid, recent spends, quick add (expense, task, note, reminder), backup nudge and night review.
+- New look on the same design system as RepRise: soft cards, one hero card, floating dock with a filled pill, in Vyora violet. Light and Dark (Glow retired; Glow users move to Light). Header shows the V logo in the brand colour.
+- Profile replaces Settings: workout-only settings (training safety, interval sounds, screen flash, steps, weight units, 3D credits, no-workout nudge) are gone; Night review moves to "Daily life".
+- Setup for new installs asks only your name and Money.
+- Step counting, workout reminders, the rest timer notification and the weekly fitness scorecard are switched off; any already scheduled are removed.
+- Long-press shortcuts: Expense and Note (Water and Start workout removed). The "Vyora · Today" home-screen widget is removed (Money and Life widgets stay).
+- The build now checks that every script parses before making the APK.
+
+
+## 8.3 · RepRise (gym-only app) + run laps + effort rating
+- New second app, **RepRise**: gym only, built from the same code. GitHub Actions now builds two APKs: Vyora (as before) and RepRise (Releases tagged reprise-build-N). RepRise has its own app ID (com.reprise.app), name, gold RR icon and splash, so it installs next to Vyora with its own data.
+- RepRise screens: Home (week strip with lift/run/rest/missed key, today's session, this week's workouts, plan card, Train tiles), Exercises (680 moves in 3D, search, filters incl. HYROX), Progress, Profile. Gold play button in the dock starts today's session.
+- First run: "Restore my Vyora backup" (brings workouts, plan, programs, my workouts, body weight, steps and health; Money and Life stay in Vyora) or "Start fresh", then race date, 5 km time and gym equipment.
+- 12-week HYROX plan screen (Base, Build, Peak, Taper) with race countdown and start-week change.
+- Live workout: small 3D tile with a tap-to-enlarge button, bigger rest timer and set +/- buttons (RepRise).
+- GPS run (both apps): Lap button with per-lap time and distance; HYROX mode tells you the next station after each lap. Laps are saved with the run.
+- Finish screen (both apps): "How hard was it?" 1-5 rating, saved with the workout.
+- Fix: Profile streak text.
+- scripts/make_gym_build.py turns the project into RepRise in CI (do not run it on your own copy). RepRise logo source: reprise/mark.png.
+
 ## 8.2 · 3D only, HYROX plan
 - Photos and animations removed across the app. Every exercise shows its 3D model; moves without one show a single still photo, and the few with neither show a still drawing. Nothing animates except the 3D models.
 - Lists and workout cards show a still picture of each 3D model (251 pictures in one sheet, vendor/ex3d/posters.webp). The how-to sheet opens straight into 3D; the live workout screen plays the 3D model and keeps it while you rest.

@@ -1,0 +1,107 @@
+/* ==========================================================================
+   Vyora 9 · Money + Life. Same design system as RepRise (soft cards, one hero card,
+   floating dock with a filled pill), in Vyora's own violet.
+   Every colour is a named role, so changing the brand colour is one edit here.
+   Active only in Vyora: <html data-vy="1">.
+   ========================================================================== */
+:root[data-vy="1"] { --display: 'Outfit', 'Inter', system-ui, sans-serif; --title: 'Outfit', 'Inter', system-ui, sans-serif;
+  --pf-radius-card: 22px; --pf-radius-feature: 26px; --radius: 22px;
+  --v-hero: linear-gradient(135deg, #8B6CFF 0%, #5B4CF0 48%, #3B2DBF 100%); }
+:root[data-vy="1"][data-theme="light"] {
+  --bg: #F5F5FB; --surface: #FFFFFF; --surface-2: #EFEEF9; --surface-3: #E0DEF2;
+  --line: #E4E2F0; --card-line: #E8E6F3; --text: #14122B; --muted: #57546F; --faint: #6C6987; --nav: #FFFFFF;
+  --shadow: 0 8px 24px rgba(40, 30, 110, .07);
+  --v-brand: #5B4CF0; --v-on-brand: #FFFFFF; --v-brand-text: #4A3BD6; --v-brand-soft: #ECE9FF;
+  --v-pos: #0E8A4F; --v-neg: #D23B45; --v-warn: #B86E00; }
+:root[data-vy="1"][data-theme="dark"] {
+  --bg: #0E0C1D; --surface: #181530; --surface-2: #211D3D; --surface-3: #2E2950; --line: #2A2547; --card-line: #26213F;
+  --text: #F3F2FA; --muted: #ABA8C6; --faint: #8481A3; --nav: #181530;
+  --shadow: 0 10px 28px rgba(0, 0, 0, .38);
+  --v-brand: #7C6CFF; --v-on-brand: #FFFFFF; --v-brand-text: #B3A9FF; --v-brand-soft: rgba(124, 108, 255, .2);
+  --v-pos: #3DD68C; --v-neg: #FF7A82; --v-warn: #FFB54D; }
+:root[data-vy="1"] :is(h1, h2, .ptitle, .topbar h1, .sheet h2) { font-family: var(--display); letter-spacing: -.01em; }
+
+/* Header logo: the Vyora V as a mask in the brand colour */
+:root[data-vy="1"] .phead .brand.vy { display: inline-flex; align-items: center; gap: 8px; font: 700 21px var(--display); letter-spacing: -.01em; text-transform: none; color: var(--text); }
+.vymark { display: inline-block; width: 30px; height: 24px; background: var(--v-brand);
+  -webkit-mask: url(brand/vyora-mark.png) center / contain no-repeat; mask: url(brand/vyora-mark.png) center / contain no-repeat; }
+:root[data-vy="1"] .phead [data-mb="settings"] { display: none; }
+
+/* Dock: Home · Money · + · Life · Profile, active tab is a filled pill */
+:root[data-vy="1"] .dock { background: var(--nav); border: 1px solid var(--card-line); border-radius: 30px; box-shadow: var(--shadow); }
+:root[data-vy="1"] .dk { color: var(--muted); min-height: 52px; }
+:root[data-vy="1"] .dk.on { color: var(--v-on-brand); }
+:root[data-vy="1"] .dkpill { background: var(--v-brand); border-radius: 22px; box-shadow: none; }
+:root[data-vy="1"] .dkplus { background: var(--v-brand); color: var(--v-on-brand); border: 4px solid var(--nav); box-shadow: 0 8px 20px rgba(91, 76, 240, .35); }
+
+/* Section tabs (Overview · Spends · Budget …): pill style */
+:root[data-vy="1"] #ctx button.on, :root[data-vy="1"] #ctx [aria-selected="true"] { background: var(--v-brand); color: var(--v-on-brand); }
+
+/* ===== Home ===== */
+.vhome { display: flex; flex-direction: column; gap: 14px; }
+.vhead span { font-size: 15px; color: var(--muted); font-weight: 600; }
+.vhead h1 { margin: 2px 0 0; font: 700 28px/1.1 var(--display); }
+
+.vhero { position: relative; overflow: hidden; border-radius: 26px; padding: 18px 18px 16px; background: var(--v-hero); color: #FFFFFF;
+  display: flex; flex-direction: column; gap: 4px; box-shadow: 0 14px 30px rgba(91, 76, 240, .3); }
+.vhero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.vhlab { position: relative; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
+.vhero h2 { position: relative; margin: 2px 0 0; font-size: 24px; line-height: 1.15; font-weight: 700; }
+.vhbig { position: relative; font: 700 44px/1.05 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.vhero p { position: relative; margin: 2px 0 8px; font-size: 15px; opacity: .92; }
+.vbar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .22); overflow: visible; }
+.vbar i { display: block; height: 100%; border-radius: 5px; background: #FFFFFF; }
+.vbar em { position: absolute; top: -4px; width: 2px; height: 18px; background: #FFD166; border-radius: 1px; transform: translateX(-1px); }
+.vbarlab { position: relative; margin: 6px 0 4px; font-size: 13px; opacity: .9; }
+.vhbtns { position: relative; display: flex; gap: 8px; margin-top: 8px; }
+.vhbtns > button { flex: 1 1 0; justify-content: center; min-width: 0; }
+.vhgo, .vhgh { height: 46px; padding: 0 16px; white-space: nowrap; border-radius: 24px; display: inline-flex; align-items: center; gap: 8px; font: 700 15px inherit; cursor: pointer; border: 0; }
+.vhgo { background: #FFFFFF; color: #2B2177; }
+.vhgh { background: rgba(255, 255, 255, .16); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, .45); }
+.vhgo svg, .vhgh svg { width: 18px; height: 18px; }
+.vhgo:active, .vhgh:active { transform: scale(.97); }
+
+.vstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; }
+.vstat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 4px; border-radius: 18px; background: var(--surface); border: 1px solid var(--card-line); color: var(--text); box-shadow: var(--shadow); font: inherit; cursor: pointer; min-width: 0; }
+.vstat svg { width: 20px; height: 20px; color: var(--v-brand); }
+.vstat b { font: 700 18px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vstat small { font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.25; }
+
+.vsect { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 2px -4px; }
+.vsect h2 { margin: 0; font: 700 19px var(--display); }
+.vsect .linkbtn { color: var(--v-brand-text); font-weight: 700; }
+.vcard { background: var(--surface); border: 1px solid var(--card-line); border-radius: 22px; padding: 6px 4px; box-shadow: var(--shadow); }
+.vagenda .agi { padding: 10px 12px; }
+.vempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px 14px; }
+.vempty span { color: var(--muted); font-size: 14px; }
+.vhab:empty { display: none; }
+.vhab .sect { margin-top: 0; }
+.vhab .habchip.on { background: var(--v-brand); color: var(--v-on-brand); border-color: var(--v-brand); }
+
+.vlist { display: flex; flex-direction: column; gap: 8px; }
+.vrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 18px; background: var(--surface); border: 1px solid var(--card-line); color: var(--text); text-align: left; font: inherit; min-height: 60px; }
+button.vrow { cursor: pointer; }
+.vic { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--v-brand-soft); color: var(--v-brand-text); font: 700 16px var(--display); }
+.vic svg { width: 18px; height: 18px; }
+.vic.in { background: rgba(14, 138, 79, .12); color: var(--v-pos); }
+.vic.bill { background: rgba(184, 110, 0, .12); color: var(--v-warn); }
+.vtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vtx b { font: 600 15.5px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtx small { font-size: 13px; color: var(--muted); }
+.vtx small.neg { color: var(--v-neg); font-weight: 600; }
+.vamt { font: 700 15.5px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vamt.pos { color: var(--v-pos); }
+.vrow .btn.sm { flex: none; }
+
+.vquick { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.vquick button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; background: var(--surface); border: 1px solid var(--card-line); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--shadow); }
+.vquick span { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; background: var(--v-brand-soft); color: var(--v-brand-text); }
+.vquick svg { width: 20px; height: 20px; }
+.vquick b { font-size: 13px; font-weight: 600; }
+
+/* Money and Life screens pick up the same surfaces; primary buttons use the brand colour */
+:root[data-vy="1"] .btn.primary { background: var(--v-brand); color: var(--v-on-brand); }
+:root[data-vy="1"] .nudge { border-radius: 20px; }
+
+@media (prefers-reduced-motion: reduce) { .vhgo, .vhgh { transition: none; } }
+:root.rm .vhgo, :root.rm .vhgh { transition: none; }

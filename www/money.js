@@ -2011,6 +2011,7 @@ const Money = (() => {
   /* ---- Copied a bank SMS? Offer it when Vyora opens ---- */
   let clipBusy = false;
   async function clipCheck() {
+    if (window.APP_MODE === 'gym') return; // Vyora Gym has no money
     if (clipBusy || !M.setup || !P.Ocr || !P.Ocr.readClipboard || document.hidden) return;
     clipBusy = true;
     try {
@@ -2356,6 +2357,13 @@ const Money = (() => {
     checkSms, smsSheet, scanPay, clipCheck, checkShared, bankHub, affordSheet, findSubscriptions, debts: () => M.debts, loans: () => M.loans.map(l => Object.assign({ name: l.name }, loanState(l))),
     afterUnlock: () => { scheduleSalaryReminder(); scheduleDebtReminders(); checkSms().then(f => { if (f && f.length && mTab === 'txns') refresh(); }); },
     renderTab, handleClick, openMoney, onHide, onShow, todayChip, boot, refresh, parseReceipt, parseHistory, stats, inr, widgetData, own, dayOnPace, weekSpend,
+    // For Vyora's Home: the latest spends. Empty when Money is locked.
+    recent(n = 4) {
+      if (!M.setup || (M.lockOn && !unlocked) || sealed) return [];
+      return M.txns.slice().sort((a, b) => (b.date + (b.at || 0)).localeCompare(a.date + (a.at || 0)) || (b.at || 0) - (a.at || 0)).slice(0, n)
+        .map(t => ({ id: t.id, title: t.payee || cat(t.catId).name, cat: cat(t.catId).name, amount: isIncome(t) ? t.amount : own(t), income: isIncome(t), date: t.date }));
+    },
+    isSetup: () => !!M.setup,
     isLocked: () => M.lockOn && !unlocked, lockOn: () => M.lockOn,
     async quickAdd() { if (!(await openMoney())) return; return M.setup ? entrySheet({}) : setupView(); },
     searchTx(q) { if (M.lockOn && !unlocked) return null; const k = q.toLowerCase(); return M.txns.filter(t => ((t.payee || '') + ' ' + cat(t.catId).name + ' ' + (t.note || '')).toLowerCase().includes(k)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(t => ({ id: t.id, title: t.payee || cat(t.catId).name, sub: `${dlabel(t.date)} · ${cat(t.catId).name}`, amt: (isIncome(t) ? '+' : '−') + inr(own(t), { dec: true }) })); },

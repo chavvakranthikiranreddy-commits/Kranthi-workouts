@@ -1,5 +1,9 @@
 /* Vyora: workouts (timers, gym log, programs, yoga, steps) and money tracking */
 'use strict';
+// 8.3: the same code builds two apps: Vyora (everything) and RepRise (APP_MODE 'gym': gym only, see gym.js).
+const GYM = window.APP_MODE === 'gym';
+// 9.0: Vyora is Money + Life only. Fitness now lives in RepRise; its data stays stored here (and in backups) but is not shown.
+const VY = !GYM;
 
 /* ---------- helpers ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -62,6 +66,8 @@ const I = {
   chevD: '<path d="M5 9l7 7 7-7"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>',
   pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   next: '<path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M18.5 5v14"/>',
   prev: '<path d="M19 5L9 12l10 7z" fill="currentColor"/><path d="M5.5 5v14"/>',
@@ -171,7 +177,17 @@ if (P.LocalNotifications && P.LocalNotifications.schedule) {
   const raw = P.LocalNotifications.schedule.bind(P.LocalNotifications);
   P.LocalNotifications.schedule = opts => { const list = ((opts && opts.notifications) || []).map(shapeNotif).filter(Boolean); return list.length ? raw(Object.assign({}, opts, { notifications: list })) : Promise.resolve({ notifications: [] }); };
 }
+// Vyora 9: remove workout, rest-timer and weekly-scorecard notifications left from the fitness side.
+async function vyCleanup() {
+  if (!P.LocalNotifications) return;
+  try {
+    const p = await P.LocalNotifications.getPending();
+    const ids = (p.notifications || []).filter(n => ['workout', 'rest'].includes(nfType(n.id)) || n.id === 710).map(n => ({ id: n.id }));
+    if (ids.length) await P.LocalNotifications.cancel({ notifications: ids });
+  } catch (e) { /* ignore */ }
+}
 async function scheduleFourPm() {
+  if (VY) return;
   if (!P.LocalNotifications) return;
   const ids = [520, 521, 522, 523, 524, 525, 526];
   try { await P.LocalNotifications.cancel({ notifications: ids.map(id => ({ id })) }); } catch (e) { /* ignore */ }
@@ -228,7 +244,7 @@ if (!S.v55) { S.v55 = 1; S.theme = 'light'; if (String(S.accent).toUpperCase() =
 // 7.0 Prism Flow: one cobalt colour for actions everywhere (sections are told apart by the dock and headings).
 const PRISM = '#3F51D9';
 // One source for the version: the installed APK reports its own (e.g. 7.0.23); the web preview uses this.
-const APP_VERSION = '8.2';
+const APP_VERSION = '9.0';
 let appBuild = null;
 const SECTION_COLORS = {}, SECTION_INK = {}, SECTION_TEXT = {};
 const curAccent = () => S.accent || PRISM;
@@ -242,6 +258,10 @@ if (!S.v70) {
 const reduceMotion = () => S.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 8.0 Glow: smoky dark glass over soft coloured light becomes the new look once (Light and Dark stay in Settings).
 if (!S.v80) { S.v80 = 1; S.theme = 'glow'; saveSettings(); }
+// RepRise starts light, like its design; Glow and Dark stay in Settings.
+if (GYM && !S.gymInit) { S.gymInit = 1; S.theme = 'light'; S.accent = '#16171B'; saveSettings(); }
+// Vyora 9: new Money + Life design. Glow is retired (Light or Dark); a saved fitness section opens Home instead.
+if (VY && !S.vy9) { S.vy9 = 1; if (S.theme === 'glow') S.theme = 'light'; if (S.mode === 'muscle') S.mode = 'home'; saveSettings(); }
 const isGlow = () => S.theme === 'glow';
 const isDark = () => (S.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : S.theme !== 'light');
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') applyTheme(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => applyTheme()); } catch (e) { /* old WebView */ }
@@ -342,6 +362,12 @@ function applyTheme() {
   root.classList.toggle('rm', reduceMotion());
   // Cobalt is too dark on the dark canvas, so dark mode uses the light cobalt with dark text on filled buttons.
   let acc = curAccent(); root.dataset.mode = S.mode || 'home';
+  root.dataset.gym = GYM ? '1' : '';
+  root.dataset.vy = VY ? '1' : '';
+  // Vyora: its violet in both themes (unless you picked your own colour).
+  if (VY && acc.toUpperCase() === PRISM) acc = light ? '#5B4CF0' : '#7C6CFF';
+  // RepRise: near-black actions on light, the logo's gold on dark (unless you picked your own colour).
+  if (GYM && (acc.toUpperCase() === PRISM || acc.toUpperCase() === '#16171B')) acc = light ? '#16171B' : '#CBA663';
   if (isGlow() && acc.toUpperCase() === PRISM) acc = '#E4E6F2'; // Glow: soft silver light, like the Vyora mark
   else if (!light && acc.toUpperCase() === PRISM) acc = '#B5BFFF';
   const rgb = hexRgb(acc); const [r, g, b] = rgb;
@@ -545,7 +571,7 @@ const BG = {
   },
 };
 async function scheduleReminders(silent) {
-  if (!P.LocalNotifications) return;
+  if (!P.LocalNotifications || VY) return;
   try { await P.LocalNotifications.cancel({ notifications: [0, 1, 2, 3, 4, 5, 6].map(d => ({ id: 500 + d })) }); } catch (e) { /* ignore */ }
   if (!plan) return;
   const list = [];
@@ -621,6 +647,7 @@ const stepsOn = (k) => STP.days[k] || 0;
 
 async function stepsInit() {
   if (!P.Steps) return;
+  if (VY) { try { const st = await P.Steps.status(); if (st.enabled) await P.Steps.stop(); } catch (e) { /* ignore */ } STP.enabled = false; return; }
   try {
     const st = await P.Steps.status();
     STP.avail = !!st.available; STP.granted = !!st.granted; STP.enabled = !!st.enabled && !!st.granted; STP.batteryOk = st.batteryOk !== false; STP.live = st.live !== false;
@@ -641,8 +668,8 @@ async function stepsRefresh() {
   try { const st = await P.Steps.status(); const ok = st.batteryOk !== false; if (ok !== STP.batteryOk) { STP.batteryOk = ok; paintStepsCard(); } } catch (e) { /* ignore */ }
 }
 async function stepsBattery() {
-  if (!P.Steps || !P.Steps.openBatterySettings) { toast('Open phone Settings → Apps → Vyora → Battery and choose "Unrestricted".'); return; }
-  try { await P.Steps.openBatterySettings(); } catch (e) { toast('Open phone Settings → Apps → Vyora → Battery and choose "Unrestricted".'); }
+  if (!P.Steps || !P.Steps.openBatterySettings) { toast(`Open phone Settings → Apps → ${APP_NAME} → Battery and choose "Unrestricted".`); return; }
+  try { await P.Steps.openBatterySettings(); } catch (e) { toast(`Open phone Settings → Apps → ${APP_NAME} → Battery and choose "Unrestricted".`); }
 }
 function mergeSteps(r) {
   if (!r) return;
@@ -664,7 +691,7 @@ async function enableSteps() {
   if (!STP.avail) { toast('This phone has no step sensor, so steps can\'t be counted'); return; }
   try {
     const p = await P.Steps.requestPermission();
-    if (!p.granted) { toast('Allow "Physical activity" for Vyora in phone settings to count steps'); return; }
+    if (!p.granted) { toast(`Allow "Physical activity" for ${APP_NAME} in phone settings to count steps`); return; }
     await BG.ensurePermission(true);
     if (!S.height) await askHeight();
     STP.granted = true; STP.enabled = true;
@@ -674,8 +701,8 @@ async function enableSteps() {
     toast(STP.today > had ? `Step counting is on. ${fmtN(STP.today - had)} steps since your phone started this morning are counted.` : 'Step counting is on. It counts from now on.');
     rerenderKeepScroll();
     try { const st = await P.Steps.status(); STP.batteryOk = st.batteryOk !== false; } catch (e) { /* ignore */ }
-    if (!STP.batteryOk && await confirmBox('Keep counting when Vyora is closed?', 'Your phone\'s battery saver can pause background step readings, which puts evening steps on the next day. Allow Vyora to run in the background; it uses almost no battery.', [{ label: 'Allow background use', cls: 'primary', value: 1 }, { label: 'Not now', cls: 'ghost', value: 0 }])) stepsBattery();
-  } catch (e) { toast('Step counting didn\'t start. Allow Physical activity for Vyora in phone Settings, then try again.'); }
+    if (!STP.batteryOk && await confirmBox(`Keep counting when ${APP_NAME} is closed?`, `Your phone's battery saver can pause background step readings, which puts evening steps on the next day. Allow ${APP_NAME} to run in the background; it uses almost no battery.`, [{ label: 'Allow background use', cls: 'primary', value: 1 }, { label: 'Not now', cls: 'ghost', value: 0 }])) stepsBattery();
+  } catch (e) { toast(`Step counting didn't start. Allow Physical activity for ${APP_NAME} in phone Settings, then try again.`); }
 }
 async function resetTodaySteps(silent) {
   if (!P.Steps) return;
@@ -760,8 +787,8 @@ function paintStepsCard() {
   // Background readings held back: say so, and offer the fix.
   const w = $('#stWarn');
   if (w) w.innerHTML = !STP.batteryOk
-    ? `<div class="mwarn stwarn">${ic('info')}<span><b>Battery saver can pause step counting</b> when Vyora is closed, so steps may land on the wrong day. <button class="linkbtn" data-a="stepbat">Allow background use</button></span></div>`
-    : (ago !== null && ago > 180 ? `<div class="mwarn stwarn">${ic('info')}<span>The phone hasn't saved steps for ${Math.floor(ago / 60)} h. The phone's sensor keeps counting, and the steps are added at the next reading. If this happens often, set Vyora's battery use to <b>Unrestricted</b>.</span></div>` : '');
+    ? `<div class="mwarn stwarn">${ic('info')}<span><b>Battery saver can pause step counting</b> when ${APP_NAME} is closed, so steps may land on the wrong day. <button class="linkbtn" data-a="stepbat">Allow background use</button></span></div>`
+    : (ago !== null && ago > 180 ? `<div class="mwarn stwarn">${ic('info')}<span>The phone hasn't saved steps for ${Math.floor(ago / 60)} h. The phone's sensor keeps counting, and the steps are added at the next reading. If this happens often, set ${APP_NAME}'s battery use to <b>Unrestricted</b>.</span></div>` : '');
 }
 setInterval(() => { if (appVisible && STP.enabled && currentTab === 'today' && !Run.cur) stepsRefresh(); }, 15000);
 
@@ -1144,24 +1171,30 @@ const DESTS = [
   { id: 'money', label: 'Money', icon: 'wallet', root: 'm-home' },
   { id: 'life', label: 'Life', icon: 'leaf', root: 'l-home' },
 ];
+// RepRise: Home, Exercises, [Start], Progress, Profile. Every older gym screen stays reachable from Home's tabs.
+if (VY) DESTS.splice(0, DESTS.length, { id: 'home', label: 'Home', icon: 'home', root: 'home' }, { id: 'money', label: 'Money', icon: 'wallet', root: 'm-home' },
+  { id: 'life', label: 'Life', icon: 'leaf', root: 'l-home' }, { id: 'me', label: 'Profile', icon: 'user', root: 'settings' });
+if (GYM) DESTS.splice(0, DESTS.length, { id: 'gh', label: 'Home', icon: 'home', root: 'g-home' }, { id: 'gx', label: 'Exercises', icon: 'cube', root: 'g-lib' },
+  { id: 'gp', label: 'Progress', icon: 'chart', root: 'progress' }, { id: 'gs', label: 'Profile', icon: 'user', root: 'settings' });
 // Modules: switch whole sections off in Settings. Nothing is deleted; they come back when switched on.
-const modOn = x => { const id = typeof x === 'string' ? x : x.id; return id === 'home' || S['mod_' + id] !== false; };
+const modOn = x => { const id = typeof x === 'string' ? x : x.id; if (GYM) return id !== 'money' && id !== 'life'; if (VY && id === 'muscle') return false; return id === 'home' || id === 'me' || S['mod_' + id] !== false; };
 const CTX = {
   muscle: [['today', 'Overview'], ['timers', 'Train'], ['calendar', 'Calendar'], ['progress', 'Progress']],
   money: [['m-home', 'Overview'], ['m-txns', 'Spends'], ['m-budget', 'Budget'], ['m-insights', 'Insights']],
   life: [['l-home', 'Overview'], ['l-notes', 'Notes'], ['l-tasks', 'Tasks'], ['l-clock', 'Clock']],
 };
-const destOf = t => (t === 'home' ? 'home' : t.startsWith('m-') ? 'money' : t.startsWith('l-') ? 'life' : t === 'settings' ? (S.mode || 'muscle') : 'muscle');
+if (GYM) CTX.gh = [['g-home', 'Today'], ['timers', 'Workouts'], ['calendar', 'Calendar'], ['today', 'Health']];
+const destOf = t => GYM ? (t === 'g-lib' ? 'gx' : t === 'progress' ? 'gp' : (t === 'settings' || t === 'm-settings') ? 'gs' : 'gh') : (t === 'home' ? 'home' : t.startsWith('m-') ? 'money' : t.startsWith('l-') ? 'life' : t === 'settings' ? (VY ? 'me' : S.mode || 'muscle') : 'muscle');
 const isSettingsTab = t => t === 'settings' || t === 'm-settings';
 const scrollMem = {};
 function renderTabs() {
-  const d = isSettingsTab(currentTab) ? '' : destOf(currentTab);
+  const d = isSettingsTab(currentTab) && !GYM && !(VY && currentTab === 'settings') ? '' : destOf(currentTab);
   const DD = DESTS.filter(modOn); const half = Math.ceil(DD.length / 2);
-  $('#tabs').innerHTML = `<div class="dock n${DD.length}" role="tablist" aria-label="Main sections">${DD.map((x, i) => `${i === half ? `<button class="dkplus" data-plus aria-label="Add something">${ic('plus')}</button>` : ''}<button class="dk ${x.id === d ? 'on' : ''}" data-dest="${x.id}" role="tab" aria-selected="${x.id === d}"><span class="dki">${ic(x.icon)}</span><span class="dkl">${x.label}</span></button>`).join('')}<span class="dkpill" aria-hidden="true"></span></div>`;
+  $('#tabs').innerHTML = `<div class="dock n${DD.length}" role="tablist" aria-label="Main sections">${DD.map((x, i) => `${i === half ? (GYM ? `<button class="dkplus dkgo" data-gstart aria-label="Start today's workout">${ic('play')}</button>` : `<button class="dkplus" data-plus aria-label="Add something">${ic('plus')}</button>`) : ''}<button class="dk ${x.id === d ? 'on' : ''}" data-dest="${x.id}" role="tab" aria-selected="${x.id === d}"><span class="dki">${ic(x.icon)}</span><span class="dkl">${x.label}</span></button>`).join('')}<span class="dkpill" aria-hidden="true"></span></div>`;
   const ctx = $('#ctx'), list = !isSettingsTab(currentTab) && CTX[destOf(currentTab)];
   if (ctx) {
     ctx.hidden = !list;
-    ctx.innerHTML = list ? `<div class="ctabs" role="tablist" aria-label="${esc(DESTS.find(x => x.id === destOf(currentTab)).label)} sections">${list.map(([id, n]) => `<button class="ct ${id === currentTab ? 'on' : ''}" data-tab="${id}" role="tab" aria-selected="${id === currentTab}">${n}</button>`).join('')}</div>` : '';
+    ctx.innerHTML = list ? `<div class="ctabs" role="tablist" aria-label="${esc((DESTS.find(x => x.id === destOf(currentTab)) || { label: APP_NAME }).label)} sections">${list.map(([id, n]) => `<button class="ct ${id === currentTab ? 'on' : ''}" data-tab="${id}" role="tab" aria-selected="${id === currentTab}">${n}</button>`).join('')}</div>` : '';
   }
   try { $$('[data-mb="settings"]', modebar).forEach(b => b.classList.toggle('on', isSettingsTab(currentTab))); } catch (e) { /* header not built yet */ }
   paintCtxAct();
@@ -1192,9 +1225,11 @@ new MutationObserver(() => { clearTimeout(paintCtxAct._t); paintCtxAct._t = setT
 const M_SETUP = () => { try { return !!Money.widgetData().money; } catch (e) { return false; } };
 $('#tabs').addEventListener('click', e => {
   if (e.target.closest('[data-plus]')) { tap('MEDIUM'); return plusSheet(); }
+  if (e.target.closest('[data-gstart]')) { tap('MEDIUM'); return Rep.start(); }
   const b = e.target.closest('[data-dest]'); if (!b) return; tap();
-  const d = b.dataset.dest, cur = isSettingsTab(currentTab) ? '' : destOf(currentTab);
+  const d = b.dataset.dest, cur = isSettingsTab(currentTab) && !GYM ? '' : destOf(currentTab);
   const root = DESTS.find(x => x.id === d).root;
+  if (GYM && d !== cur) { scrollMem[currentTab] = view.scrollTop; return go(root); }
   // Tapping the active destination returns to its root (filters kept); another destination restores its last screen.
   if (d === cur) { if (currentTab !== root) go(root); else view.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); return; }
   scrollMem[currentTab] = view.scrollTop;
@@ -1229,13 +1264,17 @@ function go(tab) {
   enterAnim(!sameDest ? 'mode' : a < 0 || b < 0 || a === b ? 'up' : 'tab');
 }
 function render() {
-  if (currentTab === 'home') return viewHome();
+  if (GYM && currentTab.startsWith('g-')) return Rep.render(currentTab);
+  // Vyora 9: fitness screens aren't part of the app any more; anything that still points there lands on Home.
+  if (VY && ['today', 'timers', 'calendar', 'progress'].includes(currentTab)) currentTab = 'home';
+  if (currentTab === 'home') return VY && typeof Vy !== 'undefined' ? Vy.home() : viewHome();
   if (currentTab.startsWith('m-')) return Money.renderTab(currentTab.slice(2));
   if (currentTab.startsWith('l-')) return Life.renderTab(currentTab.slice(2));
   ({ today: viewToday, timers: viewTimers, calendar: viewCalendar, progress: viewProgress, settings: viewSettings })[currentTab]();
+  if (GYM && typeof Rep !== 'undefined') Rep.after(currentTab);
 }
 // Page header: brand on the left, search and profile/settings on the right. (Kept as "modebar" for older code.)
-const modebar = el(`<header id="modebar" class="phead"><span class="brand" aria-label="Vyora">VYORA</span><div class="ph-r"><button class="mbtn" data-mb="search" aria-label="Search">${ic('search')}</button><button class="mbtn" data-mb="settings" aria-label="Settings">${ic('gear')}</button></div></header>`);
+const modebar = el(`<header id="modebar" class="phead">${GYM ? '<span class="brand rr" aria-label="RepRise"><img src="brand/reprise-mark.png" alt="" width="26" height="26">RepRise</span>' : `<span class="brand vy" aria-label="${APP_NAME}"><i class="vymark" aria-hidden="true"></i>Vyora</span>`}<div class="ph-r"><button class="mbtn" data-mb="search" aria-label="Search">${ic('search')}</button><button class="mbtn" data-mb="settings" aria-label="Settings">${ic('gear')}</button></div></header>`);
 $('#app').insertBefore(modebar, $('#view'));
 $('#app').insertBefore(el('<nav id="ctx" aria-label="Sections"></nav>'), $('#view'));
 $('#app').insertBefore(el('<div id="ctxact" hidden></div>'), $('#tabs'));
@@ -1252,6 +1291,8 @@ async function setMode(mode, quiet) {
     if (ok) enterAnim('mode');
     return ok;
   }
+  if (VY && mode === 'me') { currentTab = 'settings'; renderTabs(); paintModebar(); if (!quiet) { render(); view.scrollTop = 0; enterAnim('mode'); } return; }
+  if (VY && mode === 'muscle') mode = 'home';
   S.mode = mode; saveSettings();
   currentTab = mode === 'home' ? 'home' : mode === 'life' ? (lt.life || 'l-home') : quiet ? 'today' : (lt.muscle || 'today');
   renderTabs(); paintModebar();
@@ -1384,10 +1425,14 @@ const Route = (() => {
     }
     return out;
   }
-  async function start(kind) {
+  // HYROX stations in race order, for the "next station" prompt on compromised runs.
+  const STATIONS = ['SkiErg (or band pulldowns)', 'Sled push', 'Sled pull', 'Burpee broad jumps', 'Row (or kettlebell swings)', 'Farmer carry', 'Sandbag lunges', 'Wall balls'];
+  let hyrox = false;
+  async function start(kind, opts = {}) {
+    hyrox = !!opts.hyrox;
     if (!P.Place) { toast('GPS walks work in the installed app'); return; }
     let st = await P.Place.status();
-    if (!st.granted) { st = await P.Place.requestPermission(); if (!st.granted) { toast('Location is needed to track the route. Allow it in phone Settings → Apps → Vyora.'); return; } }
+    if (!st.granted) { st = await P.Place.requestPermission(); if (!st.granted) { toast(`Location is needed to track the route. Allow it in phone Settings → Apps → ${APP_NAME}.`); return; } }
     if (!st.routeRunning) { try { await P.Place.startRoute({ kind }); } catch (e) { toast(String(e.message || e)); return; } }
     open(kind);
   }
@@ -1398,9 +1443,11 @@ const Route = (() => {
       <div class="rpanel"><p class="rmsg" id="rmsg">Finding your location. Head outdoors for a clearer signal.</p>
         <div class="rbig"><div><b id="rkm">0.00</b><span>KILOMETRES</span></div><div><small>TIME</small><b id="rtime">0:00</b></div><div><small>AVG PACE /KM</small><b id="rpace">–</b></div></div>
         <p class="rcurp">Current pace <b id="rcur">–</b> /km · pace counts only moving time</p>
-        <div class="btns two"><button class="btn ghost" data-a="discard">Discard</button><button class="btn primary" data-a="stop">${ic('check')}Finish</button></div></div></section>`);
+        <div class="rlap" id="rlap" aria-live="polite">${hyrox ? `HYROX run · tap <b>Lap</b> at each station. First: ${esc(STATIONS[0])}` : 'Tap <b>Lap</b> to time each part of your run'}</div>
+        <div class="btns three"><button class="btn ghost" data-a="discard">Discard</button><button class="btn" data-a="lap">${ic('flag')}Lap</button><button class="btn primary" data-a="stop">${ic('check')}Finish</button></div></div></section>`);
     layer.appendChild(scr);
     let map = null, line = null, dot = null, follow = true;
+    const laps = []; let lastX = { dist: 0, start: Date.now() };
     setTimeout(async () => {
       await loadLeaflet(); if (!scr) return;
       map = mkMap($('#rmapbox', scr));
@@ -1420,6 +1467,7 @@ const Route = (() => {
     const tick = async () => {
       try {
         const r = await P.Place.routeStatus(); const x = JSON.parse(r.route || '{}'); if (!scr) return;
+        lastX = x;
         $('#rkm', scr).textContent = km(x.dist || 0);
         const secs = Math.round((Date.now() - (x.start || Date.now())) / 1000);
         const pts = x.pts || []; const ms = moveStats(pts);
@@ -1436,6 +1484,15 @@ const Route = (() => {
     scr.addEventListener('click', async e => {
       const b = e.target.closest('[data-a]'); if (!b) return;
       if (b.dataset.a === 'min') return close();
+      if (b.dataset.a === 'lap') {
+        const now = Date.now(), prev = laps[laps.length - 1] || { at: lastX.start || now, d: 0 };
+        const lap = { at: now, d: lastX.dist || 0, secs: Math.round((now - prev.at) / 1000), m: Math.round((lastX.dist || 0) - prev.d) };
+        laps.push(lap); buzz(80);
+        const next = hyrox ? STATIONS[laps.length % STATIONS.length] : '';
+        $('#rlap', scr).innerHTML = `Lap ${laps.length} · ${km(lap.m)} km · <b>${fmt(lap.secs)}</b>${next ? `<br>Next: <b>${esc(next)}</b>` : ''}`;
+        say(`Lap ${laps.length}. ${Math.floor(lap.secs / 60)} minutes ${lap.secs % 60} seconds${next ? `. Next, ${next}` : ''}`);
+        return;
+      }
       if (b.dataset.a === 'centre') { follow = true; const ll = dot && dot.getLatLng(); if (map && ll) map.setView(ll, 17); return; }
       if (b.dataset.a === 'discard') { if (await confirmBox('Discard this walk?', 'The route is not saved.', [{ label: 'Discard walk', cls: 'danger', value: 1 }, { label: 'Keep tracking', cls: 'ghost', value: 0 }])) { try { await P.Place.stopRoute(); } catch (e2) { /* ignore */ } close(); paintCtxAction(); } return; }
       if (b.dataset.a === 'stop') {
@@ -1445,7 +1502,7 @@ const Route = (() => {
         const all = x.pts || [];
         const pts = all.filter((p, i, a) => i === a.length - 1 || i % Math.max(1, Math.ceil(a.length / 400)) === 0);
         const mv = moveStats(all).moving || secs;
-        const entry = { id: uid(), date: dkey(new Date(x.start)), at: x.start, title: `${x.kind === 'run' ? 'Run' : 'Walk'} · ${km(x.dist)} km`, kind: 'route', rkind: x.kind, dur: secs, moving: mv, dist: x.dist, route: pts, splits: splits(all), notes: pace(x.dist, mv) };
+        const entry = { id: uid(), date: dkey(new Date(x.start)), at: x.start, title: `${x.kind === 'run' ? 'Run' : 'Walk'} · ${km(x.dist)} km`, kind: 'route', rkind: x.kind, dur: secs, moving: mv, dist: x.dist, route: pts, splits: splits(all), laps: laps.map(l => ({ secs: l.secs, m: l.m })), hyrox: hyrox || undefined, notes: pace(x.dist, mv) };
         log.push(entry); saveLog(); rerenderKeepScroll(); view(entry.id);
       }
     });
@@ -1621,7 +1678,7 @@ async function askLocationOnce(force) {
   S.locAsked = true; saveSettings();
   let st; try { st = await P.Place.status(); } catch (e) { return; }
   if (st.granted && !force) return;
-  const ok = await confirmBox('Use your location?', 'Vyora uses it only on your phone for:\n• Weather for where you are\n• Place reminders ("Buy milk" when you reach the shop)\n• Where each expense was made\n• Walk and run routes\n\nNothing is uploaded. You can change this anytime in Settings.', [{ label: 'Allow location', cls: 'primary', value: 1 }, { label: 'Not now', cls: 'ghost', value: 0 }]);
+  const ok = await confirmBox('Use your location?', `${APP_NAME} uses it only on your phone for:\n• Weather for where you are\n• Place reminders ("Buy milk" when you reach the shop)\n• Where each expense was made\n• Walk and run routes\n\nNothing is uploaded. You can change this anytime in Settings.`, [{ label: 'Allow location', cls: 'primary', value: 1 }, { label: 'Not now', cls: 'ghost', value: 0 }]);
   if (!ok) return;
   try { st = await P.Place.requestPermission(); } catch (e) { return; }
   if (st.granted) { toast('Location on. Weather now follows you.'); try { Life.weatherHere(false); } catch (e) { /* ignore */ } }
@@ -1655,7 +1712,7 @@ async function runAutoBackup(now) {
 }
 async function shareAutoBackup() {
   if (!S.autoBackupFile) { toast('No automatic backup yet'); return; }
-  try { const r = await P.Filesystem.getUri({ path: S.autoBackupFile, directory: 'DOCUMENTS' }); await P.Share.share({ title: 'Vyora backup', text: 'Vyora automatic backup (password protected)', files: [r.uri], dialogTitle: 'Save to Google Drive' }); }
+  try { const r = await P.Filesystem.getUri({ path: S.autoBackupFile, directory: 'DOCUMENTS' }); await P.Share.share({ title: `${APP_NAME} backup`, text: `${APP_NAME} automatic backup (password protected)`, files: [r.uri], dialogTitle: 'Save to Google Drive' }); }
   catch (e) { toast('Could not open the backup file'); }
 }
 
@@ -1767,7 +1824,8 @@ function maybeOnboard() {
 }
 function openOnboarding() {
   const a = { name: S.name || '', kg: '', cm: S.height || '', unit: S.unit || 'kg', goal: 'fit', stepGoal: S.stepGoal || 8000, money: true, cycleDay: 1, budget: '' };
-  let step = 0; const N = 4;
+  // Vyora 9: name, then Money. (Body and fitness goal questions are RepRise's.)
+  const ORD = VY ? [0, 3] : [0, 1, 2, 3]; let step = 0; const N = ORD.length;
   const scr = el(`<section class="screen onb"><div class="onb-top"><div class="qprog"><i id="obar"></i></div><button class="linkbtn" data-a="skip">Skip</button></div><div class="scroll"><div class="page" id="ob"></div></div>
     <div class="gym-bar"><button class="btn" data-a="back">Back</button><button class="btn primary" data-a="next" id="onext">Next</button></div></section>`);
   layer.appendChild(scr);
@@ -1779,25 +1837,25 @@ function openOnboarding() {
     $('[data-a="back"]', scr).style.visibility = step ? 'visible' : 'hidden';
     $('#onext', scr).textContent = step === N - 1 ? 'Start using the app' : 'Next';
     const ob = $('#ob', scr);
-    if (step === 0) ob.innerHTML = `<div class="onb-brand"><img src="brand/vyora-mark.png" alt=""><span>VYORA</span></div><h1 class="onb-h">Welcome to Vyora</h1><p class="sub" style="text-align:left">Fitness, money and your day in one place: workouts and health, spending and budgets, notes, tasks and alarms. Everything stays on this phone.</p>
+    if (ORD[step] === 0) ob.innerHTML = `<div class="onb-brand"><img src="brand/vyora-mark.png" alt=""><span>VYORA</span></div><h1 class="onb-h">Welcome to ${APP_NAME}</h1><p class="sub" style="text-align:left">Fitness, money and your day in one place: workouts and health, spending and budgets, notes, tasks and alarms. Everything stays on this phone.</p>
       <div class="sect">What should we call you?</div><input class="field body" id="on" placeholder="Your first name" maxlength="20" value="${esc(a.name)}">`;
-    if (step === 1) ob.innerHTML = `<h1 class="onb-h">About you</h1><p class="sub" style="text-align:left">Used for protein and water targets, step distance and calories.</p>
+    if (ORD[step] === 1) ob.innerHTML = `<h1 class="onb-h">About you</h1><p class="sub" style="text-align:left">Used for protein and water targets, step distance and calories.</p>
       <div class="seg" style="background:var(--surface-2)"><button class="${a.unit === 'kg' ? 'on' : ''}" data-u="kg">kg · cm</button><button class="${a.unit === 'lb' ? 'on' : ''}" data-u="lb">lb · in</button></div>
       <div class="sect">Weight</div><div class="unit-in"><input class="field body" id="okg" inputmode="decimal" placeholder="${a.unit === 'lb' ? '160' : '72'}" value="${esc(String(a.kg))}"><span>${a.unit}</span></div>
       <div class="sect">Height</div><div class="unit-in"><input class="field body" id="ocm" inputmode="decimal" placeholder="${a.unit === 'lb' ? '68' : '172'}" value="${a.cm ? esc(String(a.unit === 'lb' ? Math.round(a.cm / 2.54) : a.cm)) : ''}"><span>${a.unit === 'lb' ? 'in' : 'cm'}</span></div>`;
-    if (step === 2) ob.innerHTML = `<h1 class="onb-h">Your main goal</h1>
+    if (ORD[step] === 2) ob.innerHTML = `<h1 class="onb-h">Your main goal</h1>
       ${chip('goal', 'muscle', 'Build muscle', 'Strength workouts and progress tracking')}${chip('goal', 'fat', 'Lose fat', 'Conditioning, steps and protein')}${chip('goal', 'fit', 'Get fit & healthy', 'A bit of everything')}${chip('goal', 'mobility', 'Move better', 'Yoga and mobility first')}
       <div class="sect">Daily step goal</div><div class="presets" style="justify-content:flex-start">${[5000, 8000, 10000, 12000].map(v => `<button class="chip small ${a.stepGoal === v ? 'on' : ''}" data-sg="${v}">${v.toLocaleString('en-IN')}</button>`).join('')}</div>`;
-    if (step === 3) ob.innerHTML = `<h1 class="onb-h">Money (optional)</h1><p class="sub" style="text-align:left">Track spending from your salary day to the next. You can set this up later too.</p>
-      ${chip('money', true, 'Set it up now', 'Salary day and monthly budget')}${chip('money', false, 'Maybe later', 'Only the fitness side for now')}
+    if (ORD[step] === 3) ob.innerHTML = `<h1 class="onb-h">Money (optional)</h1><p class="sub" style="text-align:left">Track spending from your salary day to the next. You can set this up later too.</p>
+      ${chip('money', true, 'Set it up now', 'Salary day and monthly budget')}${chip('money', false, 'Maybe later', VY ? 'Only Life for now' : 'Only the fitness side for now')}
       <div id="omoney" ${a.money ? '' : 'hidden'}><div class="sect">Salary day</div><div class="daygrid">${Array.from({ length: 31 }, (_, i) => `<button class="${a.cycleDay === i + 1 ? 'on' : ''}" data-cd="${i + 1}">${i + 1}</button>`).join('')}</div>
       <div class="sect">Monthly budget</div><div class="amt"><span>₹</span><input id="obud" inputmode="numeric" placeholder="40000" value="${esc(String(a.budget))}"></div></div>`;
     Moves.mount(ob);
   };
   const read = () => {
-    if (step === 0) a.name = ($('#on', scr) || {}).value ? $('#on', scr).value.trim() : a.name;
-    if (step === 1) { const kg = parseFloat($('#okg', scr).value), cm = parseFloat($('#ocm', scr).value); a.kg = isNaN(kg) ? '' : kg; a.cm = isNaN(cm) ? '' : (a.unit === 'lb' ? cm * 2.54 : cm); }
-    if (step === 3 && a.money) { const b = parseFloat($('#obud', scr).value); a.budget = isNaN(b) ? '' : b; }
+    if (ORD[step] === 0) a.name = ($('#on', scr) || {}).value ? $('#on', scr).value.trim() : a.name;
+    if (ORD[step] === 1) { const kg = parseFloat($('#okg', scr).value), cm = parseFloat($('#ocm', scr).value); a.kg = isNaN(kg) ? '' : kg; a.cm = isNaN(cm) ? '' : (a.unit === 'lb' ? cm * 2.54 : cm); }
+    if (ORD[step] === 3 && a.money) { const b = parseFloat($('#obud', scr).value); a.budget = isNaN(b) ? '' : b; }
   };
   const finish = () => {
     S.name = a.name; S.unit = a.unit; S.goal = a.goal; S.stepGoal = a.stepGoal;
@@ -1805,7 +1863,7 @@ function openOnboarding() {
     if (a.kg) { const kg = a.unit === 'lb' ? a.kg / KG_LB : a.kg; body.push({ id: uid(), at: Date.now(), date: dkey(new Date()), kg: Math.round(kg * 10) / 10 }); saveBody(); }
     if (a.money && a.budget >= 100) { const m = Money.data; m.setup = true; m.cycleDay = a.cycleDay; m.budget = Math.round(a.budget); Money.data = m; }
     saveSettings(); close();
-    toast(a.name ? `All set, ${a.name}! 💪` : 'All set! 💪');
+    toast(a.name ? `All set, ${a.name}!` : 'All set!');
   };
   paint();
   scr.addEventListener('click', e => {
@@ -3310,25 +3368,25 @@ async function featureCheck() {
   const out = [];
   const safe = async f => { try { return await f(); } catch (e) { return false; } };
   const notif = P.LocalNotifications ? await safe(async () => (await P.LocalNotifications.checkPermissions()).display === 'granted') : null;
-  out.push(row(notif, 'Notifications', 'Allowed', P.LocalNotifications ? 'Off. Allow notifications for Vyora in phone Settings → Apps → Vyora.' : 'Not available here.'));
+  out.push(row(notif, 'Notifications', 'Allowed', P.LocalNotifications ? `Off. Allow notifications for ${APP_NAME} in phone Settings → Apps → ${APP_NAME}.` : 'Not available here.'));
   const lock = P.AppLock ? await safe(async () => !!(await P.AppLock.available()).available) : null;
   out.push(row(lock, 'Fingerprint / screen lock', 'Ready for Money, Journal and Documents', P.AppLock ? 'Your phone has no screen lock. Set one in phone Settings → Security.' : 'Missing from this build.'));
   const vault = P.Vault ? await safe(async () => !!(await P.Vault.available()).available) : null;
   out.push(row(vault, 'Secure storage (encryption)', 'Money, journal and document details are encrypted', P.Vault ? 'The phone\'s secure keystore isn\'t working.' : 'Missing from this build.'));
   let alarm = null, alarmFix = 'Missing from this build.';
-  if (P.Alarm) { const p = await safe(() => P.Alarm.permissions()); alarm = !!(p && p.exact && p.fullScreen); alarmFix = !p ? 'Alarm part didn\'t respond.' : !p.exact ? 'Allow "Alarms & reminders" for Vyora (Clock tab shows a button).' : 'Allow full-screen alerts so alarms show over the lock screen.'; }
+  if (P.Alarm) { const p = await safe(() => P.Alarm.permissions()); alarm = !!(p && p.exact && p.fullScreen); alarmFix = !p ? 'Alarm part didn\'t respond.' : !p.exact ? `Allow "Alarms & reminders" for ${APP_NAME} (Clock tab shows a button).` : 'Allow full-screen alerts so alarms show over the lock screen.'; }
   out.push(row(alarm, 'Alarm clock', 'Can ring on time over the lock screen', alarmFix));
   out.push(row(P.Ocr ? true : null, 'Screenshot reader', 'Connected. The first scan may wait while Google Play services downloads it', 'Missing from this build.'));
   out.push(row(P.Steps ? !!STP.avail : null, 'Step counter', STP.enabled ? 'Counting' : 'Available. Turn it on from Today', 'No step sensor or the step part is missing.'));
   out.push(row(P.Speech ? true : null, 'Voice add', 'Uses your phone\'s speech-to-text', 'Missing from this build.'));
   out.push(row(P.TextToSpeech ? true : null, 'Voice coaching', 'Counts reps and reads your briefing', 'Missing from this build.'));
-  out.push(row(P.Widget ? true : null, 'Home-screen widgets', 'Long-press the home screen → Widgets → Vyora', 'Missing from this build.'));
+  out.push(row(P.Widget ? true : null, 'Home-screen widgets', `Long-press the home screen → Widgets → ${APP_NAME}`, 'Missing from this build.'));
   out.push(row(P.Filesystem ? true : null, 'Photo storage', 'Progress, journal and document photos are saved on the phone', 'Missing from this build.'));
   const box = $('#fcl', s.el); if (box) box.innerHTML = out.join('');
   s.el.addEventListener('click', async e => {
     if (!e.target.closest('[data-a="ntest"]')) return;
     if (!P.LocalNotifications) { toast('Notifications work in the installed app'); return; }
-    try { await BG.ensurePermission(true); await P.LocalNotifications.schedule({ notifications: [{ id: 9991, title: '✅ Vyora test', body: 'Notifications are working.', channelId: 'kw_remind', schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, smallIcon: 'ic_stat_kw', iconColor: S.accent }] }); toast('A test notification will appear in 5 seconds'); } catch (err) { toast('Could not send a test notification'); }
+    try { await BG.ensurePermission(true); await P.LocalNotifications.schedule({ notifications: [{ id: 9991, title: `✅ ${APP_NAME} test`, body: 'Notifications are working.', channelId: 'kw_remind', schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, smallIcon: 'ic_stat_kw', iconColor: S.accent }] }); toast('A test notification will appear in 5 seconds'); } catch (err) { toast('Could not send a test notification'); }
   });
 }
 
@@ -3422,7 +3480,7 @@ async function exportBackup() {
   });
 }
 async function writeBackup(opts, pw) {
-  const fname = `vyora-backup-${dkey(new Date())}${pw ? '-locked' : ''}.json`;
+  const fname = `${GYM ? 'reprise' : 'vyora'}-backup-${dkey(new Date())}${pw ? '-locked' : ''}.json`;
   try {
     toast('Preparing backup…');
     const data = await backupData(opts);
@@ -3430,7 +3488,7 @@ async function writeBackup(opts, pw) {
     if (pw) json = JSON.stringify(await encryptText(json, pw));
     if (P.Filesystem && P.Share) {
       const r = await P.Filesystem.writeFile({ path: fname, data: json, directory: 'CACHE', encoding: 'utf8' });
-      await P.Share.share({ title: 'Vyora backup', text: `Vyora backup · ${log.length} workouts${opts.money ? ` · ${Money.data.txns.length} money entries` : ''}`, files: [r.uri], dialogTitle: 'Save backup to Drive, WhatsApp, Files…' });
+      await P.Share.share({ title: `${APP_NAME} backup`, text: `${APP_NAME} backup · ${log.length} workouts${opts.money ? ` · ${Money.data.txns.length} money entries` : ''}`, files: [r.uri], dialogTitle: 'Save backup to Drive, WhatsApp, Files…' });
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -3460,23 +3518,26 @@ function importBackup() {
 }
 const APP_IDS = ['vyora', 'muscle-money', 'kranthi-workouts'];
 async function restoreFromText(text) {
-  if (!text || text.length > 400e6) { toast('That file is too big or empty to be a Vyora backup'); return; }
+  if (!text || text.length > 400e6) { toast(`That file is too big or empty to be a ${APP_NAME} backup`); return; }
   let data;
-  try { data = JSON.parse(text); } catch (e) { toast('That file is not a Vyora backup'); return; }
+  try { data = JSON.parse(text); } catch (e) { toast(`That file is not a ${APP_NAME} backup`); return; }
   if (data && data.enc) {
     const pw = await promptText('This backup is password-protected', { placeholder: 'Backup password', ok: 'Open', type: 'password' }); if (!pw) return;
     try { data = JSON.parse(await decryptText(data, pw)); } catch (e) { toast('That password didn\'t open this backup. Check the password, or pick another backup file.'); return; }
   }
-  if (!data || !APP_IDS.includes(data.app)) { toast('That file is not a Vyora backup'); return; }
-  if ((data.version || 1) > BACKUP_VERSION) { toast('This backup is from a newer version of Vyora. Update the app first.'); return; }
+  if (!data || !APP_IDS.includes(data.app)) { toast(`That file is not a ${APP_NAME} backup`); return; }
+  if ((data.version || 1) > BACKUP_VERSION) { toast(`This backup is from a newer version of ${APP_NAME}. Update the app first.`); return; }
+  // RepRise takes only the gym side of a Vyora backup: Money and Life stay in Vyora (no double reminders or alarms).
+  if (GYM) { delete data.money; delete data.life; }
   const isArr = x => x == null || Array.isArray(x);
   const objOk = x => x == null || (typeof x === 'object' && !Array.isArray(x));
   if (!isArr(data.timers) || !isArr(data.log) || !isArr(data.body) || !objOk(data.money) || !objOk(data.life) || !objOk(data.health) || !objOk(data.steps)
     || (data.money && !isArr(data.money.txns)) || (data.life && !isArr(data.life.notes))) { toast('This backup looks damaged, so nothing was changed'); return; }
   const when = data.exportedAt ? new Date(data.exportedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'unknown date';
   const lines = [`${(data.log || []).length} workouts · ${(data.timers || []).length} timers · ${(data.body || []).length} weigh-ins`,
+    ...(GYM ? [`Plan, programs, my workouts, body weight, steps and health logs`, 'Money and Life stay in Vyora'] : [
     data.money ? `Money: ${(data.money.txns || []).length} entries · ${(data.money.bills || []).length} bills` : 'Money: not in this backup',
-    data.life ? `Life: ${(data.life.notes || []).length} notes · ${(data.life.tasks || []).length} tasks · ${(data.life.reminders || []).length} reminders` : 'Life: not in this backup',
+    data.life ? `Life: ${(data.life.notes || []).length} notes · ${(data.life.tasks || []).length} tasks · ${(data.life.reminders || []).length} reminders` : 'Life: not in this backup']),
     data.files ? `${Object.keys(data.files).length} photos` : 'No photos in this backup (photos already on this phone are kept)'];
   const v = await confirmBox(`Restore backup from ${when}?`, lines.join('\n') + '\n\nMerge keeps what is on this phone and adds what is missing. Replace wipes this phone first.', [
     { label: 'Merge with this phone', cls: 'primary', value: 'merge' }, { label: 'Replace everything', cls: 'danger', value: 'replace' }, { label: 'Cancel', cls: 'ghost', value: null }]);
@@ -3493,7 +3554,7 @@ async function restoreFromText(text) {
     if (data.health) step('Health', () => { Health.data = data.health; if (data.files) Health.replacePhotos(data.health.photos || []); });
     if (data.workouts) step('My workouts', () => { Coach.mine = data.workouts; });
     if (data.life) step('Life', () => { Life.data = data.life; });
-    if (data.settings) step('Settings', () => { const keep = { notifAsked: S.notifAsked, lastBackup: S.lastBackup, lastBackupInfo: S.lastBackupInfo }; Object.assign(S, DEFAULTS, data.settings, keep, { v55: 1, v6: 1 }); });
+    if (data.settings) step('Settings', () => { const keep = { notifAsked: S.notifAsked, lastBackup: S.lastBackup, lastBackupInfo: S.lastBackupInfo, ...(VY ? { vy9: 1 } : {}), ...(GYM ? { gymInit: 1, gymOnboard: S.gymOnboard, hx: S.hx, hxStart: S.hxStart, theme: S.theme, accent: S.accent, onboarded: true } : {}) }; Object.assign(S, DEFAULTS, data.settings, keep, { v55: 1, v6: 1 }); });
   } else {
     step('Workouts', () => { timers = byId(timers, data.timers); log = byId(log, data.log); body = byId(body, data.body); customEx = [...new Set([...customEx, ...(data.customEx || [])])]; if (!hasPlan() && data.plan) plan = data.plan; });
     if (!Program.current && data.program) step('Program', () => { Program.current = data.program; DB.set('program', data.program); });
@@ -3524,34 +3585,34 @@ async function restoreFromText(text) {
 function viewSettings() {
   const row = (k, t, sub) => `<button class="set-row" data-k="${k}"><span class="st"><div class="t">${t}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="toggle ${S[k] ? 'on' : ''}"></span></button>`;
   const since = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
-  view.innerHTML = topbar('Settings') + `<div class="page">
+  view.innerHTML = topbar(GYM || VY ? 'Profile' : 'Settings') + `<div class="page">
     <div class="sect">Appearance</div>
     <div class="block">
       <div class="set-row" style="padding-bottom:10px"><span class="st"><div class="t">Theme</div></span></div>
-      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['glow', 'Glow'], ['light', 'Light'], ['dark', 'Dark'], ['system', 'Phone']].map(([k, n]) => `<button class="${(S.theme || 'light') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
+      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[...(VY || GYM ? [] : [['glow', 'Glow']]), ['light', 'Light'], ['dark', 'Dark'], ['system', 'Phone']].map(([k, n]) => `<button class="${(S.theme || 'light') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
       <div class="set-row" style="padding:6px 16px 10px;border-top:1px solid var(--line)"><span class="st"><div class="t">Motion</div><div class="s">${matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Your phone asks for less motion, so animations are kept to a minimum.' : 'Reduce turns off sliding, zooming and moving figures.'}</div></span></div>
       <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['system', 'Follow phone'], ['reduce', 'Reduce']].map(([k, n]) => `<button class="${(S.motion || 'system') === k ? 'on' : ''}" data-motion="${k}">${n}</button>`).join('')}</div></div>
-      <div class="set-row" style="padding:6px 16px 10px;border-top:1px solid var(--line)"><span class="st"><div class="t">Action colour</div><div class="s">Buttons and highlights across the app. Prism cobalt is the standard.</div></span></div>
-      <div class="swatches">${ACCENTS.map(([n, c]) => `<button data-acc="${c}" class="${c.toLowerCase() === S.accent.toLowerCase() ? 'on' : ''}" style="background:${c}" aria-label="${n}"></button>`).join('')}</div>
+      <div class="set-row" style="padding:6px 16px 10px;border-top:1px solid var(--line)"><span class="st"><div class="t">Action colour</div><div class="s">Buttons and highlights across the app. ${VY ? 'Vyora violet' : 'Prism cobalt'} is the standard.</div></span></div>
+      <div class="swatches">${(VY ? [['Vyora violet', PRISM], ['Cobalt', '#2F55D4'], ...ACCENTS.slice(1, 3)] : ACCENTS).map(([n, c]) => `<button data-acc="${c}" class="${c.toLowerCase() === S.accent.toLowerCase() ? 'on' : ''}" style="background:${VY && c === PRISM ? '#5B4CF0' : c}" aria-label="${n}" aria-pressed="${c.toLowerCase() === S.accent.toLowerCase()}"></button>`).join('')}</div>
     </div>
     <div class="block">
-      <div class="set-row" style="padding-bottom:10px"><span class="st"><div class="t">Open the app on</div><div class="s">Where Vyora starts each time</div></span></div>
-      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${[['last', 'Last used'], ['home', 'Today'], ['muscle', 'Fitness'], ['money', 'Money'], ['life', 'Life']].map(([k, n]) => `<button class="${(S.landing || 'last') === k ? 'on' : ''}" data-landing="${k}">${n}</button>`).join('')}</div></div>
+${GYM ? '' : `<div class="set-row" style="padding-bottom:10px"><span class="st"><div class="t">Open the app on</div><div class="s">Where ${APP_NAME} starts each time</div></span></div>
+      <div style="padding:0 16px 12px"><div class="seg" style="background:var(--surface-2);margin:0">${(VY ? [['last', 'Last used'], ['home', 'Home'], ['money', 'Money'], ['life', 'Life']] : [['last', 'Last used'], ['home', 'Today'], ['muscle', 'Fitness'], ['money', 'Money'], ['life', 'Life']]).map(([k, n]) => `<button class="${(S.landing || 'last') === k ? 'on' : ''}" data-landing="${k}">${n}</button>`).join('')}</div></div>`}
     </div>
-    <div class="sect">Modules</div>
+    ${GYM ? '' : `<div class="sect">Modules</div>
     <div class="block">
       <div class="set-row"><span class="st"><div class="t">Show only what you use</div><div class="s">Switch off a whole section. Nothing is deleted, and it comes back when you switch it on.</div></span></div>
-      ${[['mod_muscle', 'Fitness', 'Workouts, timers, steps, health'], ['mod_money', 'Money', 'Budget, expenses, bills, Scan & pay'], ['mod_life', 'Life', 'Notes, tasks, reminders, journal']].map(([k, t, sub]) => `<button class="set-row" data-mod="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${S[k] !== false ? 'on' : ''}"></span></button>`).join('')}
-    </div>
+      ${[...(VY ? [] : [['mod_muscle', 'Fitness', 'Workouts, timers, steps, health']]), ['mod_money', 'Money', 'Budget, expenses, bills, Scan & pay'], ['mod_life', 'Life', 'Notes, tasks, reminders, journal']].map(([k, t, sub]) => `<button class="set-row" data-mod="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${S[k] !== false ? 'on' : ''}"></span></button>`).join('')}
+    </div>`}
     <div class="sect">Notifications</div>
     <div class="block">
-      ${NF_TYPES.map(([k, t, sub]) => `<button class="set-row" data-nf="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${(S.nf || {})[k] !== false ? 'on' : ''}"></span></button>`).join('')}
-      <button class="set-row" data-nf="fourpm"><span class="st"><div class="t">No-workout nudge</div><div class="s">If you haven't trained by ${S.fourPmAt || '16:00'}, Vyora reminds you, and mentions your streak.</div></span><span class="toggle ${S.fourPm !== false ? 'on' : ''}"></span></button>
-      ${S.fourPm !== false ? `<div class="set-row qhrow"><label class="qh"><span>Remind me at</span><input type="time" id="fourat" value="${S.fourPmAt || '16:00'}"></label></div>` : ''}
+      ${NF_TYPES.filter(([k]) => !VY || !['workout', 'rest'].includes(k)).map(([k, t, sub]) => `<button class="set-row" data-nf="${k}"><span class="st"><div class="t">${t}</div><div class="s">${sub}</div></span><span class="toggle ${(S.nf || {})[k] !== false ? 'on' : ''}"></span></button>`).join('')}
+${VY ? '' : `      <button class="set-row" data-nf="fourpm"><span class="st"><div class="t">No-workout nudge</div><div class="s">If you haven't trained by ${S.fourPmAt || '16:00'}, ${APP_NAME} reminds you, and mentions your streak.</div></span><span class="toggle ${S.fourPm !== false ? 'on' : ''}"></span></button>
+      ${S.fourPm !== false ? `<div class="set-row qhrow"><label class="qh"><span>Remind me at</span><input type="time" id="fourat" value="${S.fourPmAt || '16:00'}"></label></div>` : ''}`}
       <button class="set-row" data-nf="quiet"><span class="st"><div class="t">Quiet hours</div><div class="s">Automatic reminders wait until quiet hours end. Your own reminders, alarms and medicines still ring.</div></span><span class="toggle ${S.quietOn ? 'on' : ''}"></span></button>
       ${S.quietOn ? `<div class="set-row qhrow"><label class="qh"><span>From</span><input type="time" id="qfrom" value="${S.quietFrom || '22:00'}"></label><label class="qh"><span>To</span><input type="time" id="qto" value="${S.quietTo || '07:00'}"></label></div>` : ''}
     </div>
-    <div class="sect">Training safety</div>
+${VY ? '' : `    <div class="sect">Training safety</div>
     <div class="block">
       ${row('suggest', 'Weight suggestions', 'Goes up by 2.5 kg (or 2 reps) after you hit every set twice in a row. Turn off to only see your last numbers.')}
       ${row('streakFreeze', 'Streak freeze', 'One missed day a week does not break your workout streak.')}
@@ -3565,18 +3626,19 @@ function viewSettings() {
       <div class="set-row"><span class="st"><div class="t">Moves that hurt</div><div class="s">${(S.painMoves || []).length ? esc(S.painMoves.join(', ')) : 'None. Mark a move from its how-to or tap "This hurts" during a workout.'}</div></span>${(S.painMoves || []).length ? '<button class="btn sm" data-a="painclear">Clear</button>' : ''}</div>
       <p class="hint" style="padding:0 16px 14px;margin:0">This is a cautious default, not medical advice. If back pain lasts, gets worse, or comes with weakness, numbness, bladder or bowel changes, or numbness around the groin, see a doctor or physiotherapist.</p>
     </div>
+`}    ${VY ? `<div class="sect">Daily life</div><div class="block">${row('nightReview', 'Night review', 'At 9:30 pm: mood, energy and one line about your day, saved to your private journal.')}</div>` : ''}
     <div class="sect">Privacy</div>
     <div class="block">
       ${row('notifDetails', 'Show details in private reminders', 'Off: medicine, bill and document reminders just say "Medicine reminder" or "A bill is due". On: they show the name and amount (still hidden on the lock screen).')}
-      <div class="set-row" style="padding-bottom:4px"><span class="st"><div class="t">Locks</div><div class="s">App lock protects all of Vyora. Money lock adds a second lock (and encryption) on Money only. Use one or both.</div></span></div>
-      <button class="set-row" data-a="applock"><span class="st"><div class="t">App lock</div><div class="s">Ask for fingerprint or phone screen lock every time Vyora opens. Locks again ${(S.lockAfter ?? 60) === 0 ? 'as soon as you leave' : (S.lockAfter ?? 60) === 300 ? '5 min after you leave' : '1 min after you leave'}.</div></span><span class="toggle ${S.appLock ? 'on' : ''}"></span></button>
+      <div class="set-row" style="padding-bottom:4px"><span class="st"><div class="t">Locks</div><div class="s">App lock protects all of ${APP_NAME}. Money lock adds a second lock (and encryption) on Money only. Use one or both.</div></span></div>
+      <button class="set-row" data-a="applock"><span class="st"><div class="t">App lock</div><div class="s">Ask for fingerprint or phone screen lock every time ${APP_NAME} opens. Locks again ${(S.lockAfter ?? 60) === 0 ? 'as soon as you leave' : (S.lockAfter ?? 60) === 300 ? '5 min after you leave' : '1 min after you leave'}.</div></span><span class="toggle ${S.appLock ? 'on' : ''}"></span></button>
       <button class="set-row" data-a="mlock"><span class="st"><div class="t">Money lock</div><div class="s">PIN or fingerprint for Money, with your money data encrypted. Set it in Money settings.</div></span>${ic('chevR', 'chev')}</button>
       <button class="set-row" data-a="locperm"><span class="st"><div class="t">Location</div><div class="s" id="locst">Weather for where you are, place reminders, where expenses were made, and walk/run routes. Only used on this phone.</div></span>${ic('chevR', 'chev')}</button>
       ${row('artPhotos', 'Photos on quote cards', 'Free photos from Unsplash, downloaded when you are online and kept for offline. Off: the animated figure shows instead and nothing is downloaded.')}
       <button class="set-row" data-a="features"><span class="st"><div class="t">Phone features check</div><div class="s">See which features work on this phone, with fixes</div></span>${ic('chevR', 'chev')}</button>
       <button class="set-row" data-a="mlock"><span class="st"><div class="t">Money lock & auto-lock</div><div class="s">${Money.lockOn() ? 'On' : 'Off'} · set in Money → Settings</div></span>${ic('chevR', 'chev')}</button>
     </div>
-    <div class="sect">Sound & alerts</div>
+${VY ? '' : `    <div class="sect">Sound & alerts</div>
     <div class="block">
       ${row('beeps', 'Beeps', 'Sound at the start of every interval')}
       <div class="opt-row">${Object.entries(SOUNDS).map(([k, v]) => `<button class="chip small ${S.sound === k ? 'on' : ''}" data-snd="${k}">${v.name}</button>`).join('')}</div>
@@ -3593,7 +3655,7 @@ function viewSettings() {
       ${row('flash', 'Screen flash', 'Flash the screen on every interval change')}
       ${row('keepAwake', 'Keep screen on', 'Screen stays awake while a timer is running')}
     </div>
-    <div class="sect">Background & reminders</div>
+`}${VY ? '' : `    <div class="sect">Background & reminders</div>
     <div class="block">
       ${row('background', 'Alerts in background', 'Notification sound for each interval when you switch apps or lock the phone')}
       ${isNative ? `<button class="set-row" data-a="exact"><span class="st"><div class="t">On-time alerts</div><div class="s">Allow "Alarms & reminders" so background alerts fire to the second</div></span><span class="val" id="exv">${BG.exact === true ? 'ON' : BG.exact === false ? 'ALLOW' : '—'}</span></button>` : ''}
@@ -3609,22 +3671,22 @@ function viewSettings() {
       ${STP.enabled && isNative ? `<button class="set-row" data-a="steplive"><span class="st"><div class="t">Always-on counting</div><div class="s">${STP.live ? 'On. Counts all day and saves every 30 seconds, so steps land on the right day. Shows a small "steps today" notification.' : 'Off. Steps are saved about every 15 minutes, so some may land on the wrong day.'}</div></span><span class="toggle ${STP.live ? 'on' : ''}"></span></button>` : ''}
       <button class="set-row" data-a="height"><span class="st"><div class="t">Height</div><div class="s">For distance and calories</div></span><span class="val">${S.height ? `${lOut(S.height)} ${lUnit().toUpperCase()}` : 'SET'}</span>${ic('chevR', 'chev')}</button>
     </div>
-    <div class="sect">Units & calendar</div>
+`}    <div class="sect">${VY ? 'Calendar' : 'Units & calendar'}</div>
     <div class="block">
-      <div class="set-row"><span class="st"><div class="t">Units</div><div class="s">Weight and measurements</div></span>
-        <div class="seg" style="background:var(--surface-2);margin:0;width:150px"><button class="${S.unit !== 'lb' ? 'on' : ''}" data-unit="kg">kg · cm</button><button class="${S.unit === 'lb' ? 'on' : ''}" data-unit="lb">lb · in</button></div></div>
+${VY ? '' : `      <div class="set-row"><span class="st"><div class="t">Units</div><div class="s">Weight and measurements</div></span>
+        <div class="seg" style="background:var(--surface-2);margin:0;width:150px"><button class="${S.unit !== 'lb' ? 'on' : ''}" data-unit="kg">kg · cm</button><button class="${S.unit === 'lb' ? 'on' : ''}" data-unit="lb">lb · in</button></div></div>`}
       <button class="set-row" data-a="week"><span class="st"><div class="t">Week starts on</div></span><span class="val">${S.weekStart === 1 ? 'MONDAY' : 'SUNDAY'}</span>${ic('chevR', 'chev')}</button>
     </div>
     <div class="sect">Your data</div>
     <div class="block">
-      <button class="set-row" data-a="autobk"><span class="st"><div class="t">Automatic weekly backup</div><div class="s">${S.autoBackup ? `On · password protected · saved to Documents/Vyora${S.autoBackupAt ? ` · last ${esc(shortDate(S.autoBackupAt))}` : ''}` : 'Off. Saves an encrypted backup to Documents/Vyora every week; keeps the last 4.'}</div></span><span class="toggle ${S.autoBackup ? 'on' : ''}"></span></button>
+      <button class="set-row" data-a="autobk"><span class="st"><div class="t">Automatic weekly backup</div><div class="s">${S.autoBackup ? `On · password protected · saved to Documents/${APP_NAME}${S.autoBackupAt ? ` · last ${esc(shortDate(S.autoBackupAt))}` : ''}` : `Off. Saves an encrypted backup to Documents/${APP_NAME} every week; keeps the last 4.`}</div></span><span class="toggle ${S.autoBackup ? 'on' : ''}"></span></button>
       ${S.autoBackup ? `<button class="set-row" data-a="autobkshare"><span class="st"><div class="t">Save latest backup to Google Drive</div><div class="s">Opens the share sheet; pick Drive</div></span>${ic('chevR', 'chev')}</button>` : ''}
       <button class="set-row" data-a="backup"><span class="st"><div class="t">Back up now</div><div class="s">${since === null ? 'No backup yet. Save one to Google Drive or WhatsApp.' : `Last backup ${since === 0 ? 'today' : since === 1 ? 'yesterday' : since + ' days ago'}${S.lastBackupInfo ? ` · ${S.lastBackupInfo.kb} KB${S.lastBackupInfo.photos ? ' · with photos' : ''}${S.lastBackupInfo.locked ? ' · password' : ''}${S.lastBackupInfo.money ? '' : ' · without Money'}` : ''}`}${S.lastBackupError ? `<br><span class="badt">Last attempt failed: ${esc(S.lastBackupError.msg)}</span>` : ''}</div></span>${ic('upload')}</button>
       ${DB.get('errlog', []).length ? `<button class="set-row" data-a="errlog"><span class="st"><div class="t">Problem log</div><div class="s">${DB.get('errlog', []).length} problem${DB.get('errlog', []).length === 1 ? '' : 's'} recorded. Tap to view or copy for support.</div></span>${ic('info')}</button>` : ''}
       <button class="set-row" data-a="restore"><span class="st"><div class="t">Restore from backup</div><div class="s">Pick a backup file. You can merge or replace.</div></span>${ic('download')}</button>
     </div>
-    <div class="about"><img class="brandlogo" alt="Vyora" src="brand/vyora-logo-dark.png"><br><span id="appver">Version ${APP_VERSION}</span> · Personal edition<br>${timers.length} timers · ${log.length} workouts · ${body.length} weigh-ins</div>
-    <div class="about credits"><b>3D exercises</b>: TalktoFit 3D Exercises by Mustafa Cihat Aykaş (MIT). Gym machines: gym3d by devteamdrew (MIT). <button class="linkbtn" data-a="lic3d">Licences</button> · <button class="linkbtn" data-a="clr3d">Clear 3D downloads</button></div>
+    <div class="about">${GYM ? '<img class="brandlogo rr" alt="RepRise" src="brand/reprise-mark.png"><br><b class="rrname">RepRise</b>' : '<img class="brandlogo" alt="Vyora" src="brand/vyora-logo-dark.png">'}<br><span id="appver">Version ${APP_VERSION}</span> · Personal edition<br>${timers.length} timers · ${log.length} workouts · ${body.length} weigh-ins</div>
+    ${VY ? '' : `<div class="about credits"><b>3D exercises</b>: TalktoFit 3D Exercises by Mustafa Cihat Aykaş (MIT). Gym machines: gym3d by devteamdrew (MIT). <button class="linkbtn" data-a="lic3d">Licences</button> · <button class="linkbtn" data-a="clr3d">Clear 3D downloads</button></div>`}
   </div>`;
   (async () => { try { if (!appBuild && P.App && P.App.getInfo) appBuild = await P.App.getInfo(); const v = $('#appver'); if (v && appBuild) v.textContent = `Version ${appBuild.version} (build ${appBuild.build})`; } catch (e) { /* web preview */ } })();
   view.querySelector('.page').addEventListener('click', async e => {
@@ -3784,7 +3846,7 @@ const AppGate = {
   on: () => !!S.appLock && isNative && !!P.AppLock,
   show() {
     if (!AppGate.on() || $('#applock')) return;
-    const g = el(`<div id="applock" class="applock" role="dialog" aria-modal="true" aria-label="Vyora is locked"><div class="al-in"><div class="al-logo">V</div><b>Vyora is locked</b><span>Use your fingerprint or phone screen lock</span><button class="btn primary" data-a="alunlock">Unlock</button></div></div>`);
+    const g = el(`<div id="applock" class="applock" role="dialog" aria-modal="true" aria-label="${APP_NAME} is locked"><div class="al-in"><div class="al-logo">${GYM ? '<img src="brand/reprise-mark.png" alt="" width="40" height="40">' : 'V'}</div><b>${APP_NAME} is locked</b><span>Use your fingerprint or phone screen lock</span><button class="btn primary" data-a="alunlock">Unlock</button></div></div>`);
     document.body.appendChild(g);
     try { P.AppLock.setSecure({ on: true }); } catch (e) { /* ignore */ }
     g.querySelector('[data-a=alunlock]').onclick = () => AppGate.ask();
@@ -3793,7 +3855,7 @@ const AppGate = {
   async ask() {
     if (AppGate.authing) return; AppGate.authing = true;
     let ok = false;
-    try { ok = !!(await P.AppLock.authenticate({ title: 'Unlock Vyora' })).ok; } catch (e) { ok = false; }
+    try { ok = !!(await P.AppLock.authenticate({ title: `Unlock ${APP_NAME}` })).ok; } catch (e) { ok = false; }
     setTimeout(() => { AppGate.authing = false; }, 800);
     if (ok) { const g = $('#applock'); if (g) g.remove(); AppGate.hiddenAt = 0; updateSecure(); }
   },
@@ -3809,7 +3871,7 @@ const AppGate = {
       setTimeout(() => { AppGate.authing = false; }, 800);
       if (!r.ok) return;
     }
-    S.appLock = !S.appLock; saveSettings(); toast(S.appLock ? 'Vyora will ask for your fingerprint when you open it' : 'App lock is off'); render();
+    S.appLock = !S.appLock; saveSettings(); toast(S.appLock ? `${APP_NAME} will ask for your fingerprint when you open it` : 'App lock is off'); render();
   },
 };
 
@@ -3846,6 +3908,7 @@ function finishExtras(entry) {
   return `<div class="fx">
     <div class="fxs"><span class="${fireTier(st.cur)}">🔥 <b>${st.cur}</b> day streak</span>${sets ? `<span><b>${sets}</b> sets</span>` : ''}${vol ? `<span><b>${fmtN(Math.round(wOut(vol)))}</b> ${wUnit()} lifted</span>` : ''}</div>
     ${hasMus && typeof BodyMap !== 'undefined' ? `<div class="fxmap">${BodyMap.svg(mus, { label: 'Muscles you trained' })}</div>` : ''}
+    <div class="fxrpe" role="group" aria-label="How hard was this workout?"><span>How hard was it?</span><div>${[1, 2, 3, 4, 5].map(n => `<button data-rpe="${n}" data-rid="${entry.id}" class="${entry.rpe === n ? 'on' : ''}" aria-label="${n} of 5${n === 1 ? ', very easy' : n === 5 ? ', all-out' : ''}">${n}</button>`).join('')}</div><small>1 very easy · 5 all-out</small></div>
     <button class="btn" data-share="${entry.id}">${ic('share')}Share</button>
   </div>`;
 }
@@ -3857,10 +3920,16 @@ function finishSheet(entry) {
 async function shareWorkout(id) {
   const x = log.find(e => e.id === id); if (!x) return;
   const st = computeStats(); const sets = (x.exercises || []).reduce((a, e) => a + (e.sets || []).length, 0);
-  const text = `${x.title || 'Workout'} done: ${fmtMins(x.dur || 0)}${sets ? `, ${sets} sets` : ''}. ${st.cur}-day streak 🔥 #Vyora`;
+  const text = `${x.title || 'Workout'} done: ${fmtMins(x.dur || 0)}${sets ? `, ${sets} sets` : ''}. ${st.cur}-day streak 🔥 #${APP_NAME}`;
   try { if (P.Share) await P.Share.share({ title: 'My workout', text }); else if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied to share'); } } catch (e) { /* cancelled */ }
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-share]'); if (b) { tap(); shareWorkout(b.dataset.share); } });
+// 8.3: rate the whole workout 1–5 on the finish card (kept on the log entry as rpe).
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-rpe]'); if (!b) return; tap();
+  const x = log.find(z => z.id === b.dataset.rid); if (!x) return;
+  x.rpe = +b.dataset.rpe; saveLog(); $$('[data-rpe]', b.parentNode).forEach(z => z.classList.toggle('on', z === b));
+});
 
 // Charts: tap a bar to see its exact value.
 document.addEventListener('click', e => {
@@ -3972,18 +4041,18 @@ function loadLeaflet() {
 window.addEventListener('DOMContentLoaded', () => {
   setTimeout(loadExdb, 60);
   setTimeout(scheduleFourPm, 2500);
-  const start = S.landing && S.landing !== 'last' ? S.landing : (S.mode || 'home');
+  const start = GYM ? 'muscle' : S.landing && S.landing !== 'last' ? S.landing : (S.mode || 'home');
   const wantMoney = start === 'money';
   S.mode = start === 'life' ? 'life' : start === 'muscle' ? 'muscle' : 'home';
-  currentTab = S.mode === 'life' ? 'l-home' : S.mode === 'muscle' ? 'today' : 'home';
+  currentTab = GYM ? 'g-home' : S.mode === 'life' ? 'l-home' : S.mode === 'muscle' ? 'today' : 'home';
   renderTabs(); paintModebar(); render();
   if (wantMoney) Money.openMoney();
   Money.boot();
   Life.boot();
   AppGate.show();
   setTimeout(() => { if (!$('#applock')) Money.clipCheck(); }, 1800);
-  Health.scheduleScorecard();
-  setTimeout(maybeOnboard, 300);
+  if (!VY) Health.scheduleScorecard(); else vyCleanup();
+  setTimeout(GYM ? () => Rep.onboard() : maybeOnboard, 300);
   setTimeout(() => { if (S.onboarded && !$('#layer > .screen')) Coach.offerResume(); }, 900);
   // 7.1: ask for location once (after setup), weekly automatic backup, Today widget, walk/run in progress.
   setTimeout(() => { if (S.onboarded && !$('#layer > .screen') && !$('.backdrop')) askLocationOnce(); }, 2600);
